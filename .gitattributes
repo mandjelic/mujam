@@ -1,0 +1,2 @@
+# The note type, the styles and the mpv profile become part of the program, and must be the same on Windows.
+* text=auto eol=lf
