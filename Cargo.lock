@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "anki"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arabic",
  "base64 0.22.1",
@@ -67,7 +67,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "arabic"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "fst",
  "memmap2",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "database"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arabic",
  "serde",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "dictionaries"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "arabic",
  "dom_query",
@@ -2049,7 +2049,7 @@ dependencies = [
 
 [[package]]
 name = "mpv"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anki",
  "serde",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "mujam"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anki",
  "arabic",

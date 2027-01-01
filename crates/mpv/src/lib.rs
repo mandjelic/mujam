@@ -3,8 +3,8 @@
 //! Sends subtitles from the video player mpv to mujam, with the add-on mpvacious. mpvacious also puts the
 //! voice and a still image of the video on the newest card.
 //!
-//! The set-up writes one profile, adds it to the list of profiles, and downloads mpvacious when it is
-//! missing. What it has changed is written down first, so `undo` can put everything back.
+//! The set-up writes one profile and a small script that picks the Arabic subtitles, adds the profile to the
+//! list of profiles, and downloads mpvacious when it is missing. What it has changed is written down first, so `undo` can put everything back.
 
 mod player;
 
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 const LIST: &str = "script-opts/subs2srs_profiles.conf";
 const PROFILE: &str = "script-opts/mujam.conf";
+const SCRIPT: &str = "scripts/mujam.lua";
 const PLUGIN: &str = "scripts/mpvacious";
 const NAME: &str = "mujam";
 
@@ -49,6 +50,9 @@ struct Record {
     root: PathBuf,
     /// The profile as it was written.
     profile: Option<String>,
+    /// The script as it was written.
+    #[serde(default)]
+    script: Option<String>,
     /// The list of profiles before the first change, and after the last one.
     original: Option<String>,
     registered: Option<String>,
@@ -61,6 +65,48 @@ struct Record {
 impl Record {
     fn has_replaced(&self, text: Option<&str>) -> bool {
         text.is_some_and(|text| self.replaced.iter().any(|old| old == text))
+    }
+
+    /// What was written to one of the two files of this program.
+    fn written(&mut self, name: &str) -> &mut Option<String> {
+        if name == SCRIPT {
+            &mut self.script
+        } else {
+            &mut self.profile
+        }
+    }
+}
+
+/// A file that belongs to this program, unless the reader has edited it.
+struct OwnFile {
+    name: &'static str,
+    path: PathBuf,
+    old: Option<String>,
+    new: String,
+    is_own: bool,
+    changes: bool,
+}
+
+impl OwnFile {
+    fn read(
+        root: &Path,
+        name: &'static str,
+        new: String,
+        record: &mut Record,
+    ) -> Result<Self, String> {
+        let path = root.join(name);
+        let old = read(&path)?;
+        let is_own =
+            old.is_none() || old == *record.written(name) || record.has_replaced(old.as_deref());
+        let changes = is_own && old.as_ref() != Some(&new);
+        Ok(OwnFile {
+            name,
+            path,
+            old,
+            new,
+            is_own,
+            changes,
+        })
     }
 }
 
@@ -115,7 +161,14 @@ fn profile(anki: &anki::Settings, program: &Path) -> Result<String, String> {
         .to_str()
         .filter(|path| !path.contains(['"', '\n', '\r']))
         .ok_or("mpvacious cannot start mujam from a folder with this name. Move mujam first")?;
-    let command = format!("\"{program}\" --detach --sentence %MPV_PRIMARY%");
+    // mpvacious before 26.2.23 splits the command at spaces only and takes quotes as part of the name. Such a
+    // one is in the AUR. So there are quotes only around a path that is of no use without them.
+    let quote = if program.contains(char::is_whitespace) {
+        "\""
+    } else {
+        ""
+    };
+    let command = format!("{quote}{program}{quote} --detach --sentence %MPV_PRIMARY%");
     let mut text = String::new();
     for line in include_str!("../assets/mujam.conf").lines() {
         let key = line.split_once('=').map_or("", |(key, _)| key);
@@ -248,15 +301,23 @@ pub fn set_up(
         ));
     }
 
-    // The profile names the program and the deck, so it is written anew when these have changed. One that
+    // The profile names the program and the deck, so it is written anew when these have changed. A file that
     // the reader has edited stays.
-    let file = root.join(PROFILE);
-    let old_profile = read(&file)?;
-    let is_own = old_profile.is_none()
-        || old_profile == record.profile
-        || record.has_replaced(old_profile.as_deref());
-    let new_profile = profile(anki, &options.program)?;
-    let profile_changes = is_own && old_profile.as_ref() != Some(&new_profile);
+    let own = [
+        OwnFile::read(
+            &root,
+            PROFILE,
+            profile(anki, &options.program)?,
+            &mut record,
+        )?,
+        OwnFile::read(
+            &root,
+            SCRIPT,
+            include_str!("../assets/mujam.lua").into(),
+            &mut record,
+        )?,
+    ];
+    let own_changes = own.iter().any(|file| file.changes);
 
     let plugin = root.join(PLUGIN);
     let needs_plugin = !player::has_plugin(&root);
@@ -270,15 +331,17 @@ pub fn set_up(
     } else {
         "Keep the mpvacious that is there".into()
     });
-    report.push(match (profile_changes, is_own) {
-        (true, _) => format!("Write {}", file.display()),
-        (false, true) => format!("{} is up to date", file.display()),
-        (false, false) => format!("Keep {}, which you have edited", file.display()),
-    });
+    for file in &own {
+        report.push(match (file.changes, file.is_own) {
+            (true, _) => format!("Write {}", file.path.display()),
+            (false, true) => format!("{} is up to date", file.path.display()),
+            (false, false) => format!("Keep {}, which you have edited", file.path.display()),
+        });
+    }
     if list_changes {
         report.push(format!("Add {NAME} to {}", list.display()));
     }
-    if preview || !(needs_plugin || profile_changes || list_changes) {
+    if preview || !(needs_plugin || own_changes || list_changes) {
         return Ok(report);
     }
 
@@ -291,9 +354,9 @@ pub fn set_up(
     } else {
         None
     };
-    if profile_changes {
-        record.replaced.extend(record.profile.take());
-        record.profile = Some(new_profile.clone());
+    for file in own.iter().filter(|file| file.changes) {
+        let replaced = record.written(file.name).replace(file.new.clone());
+        record.replaced.extend(replaced);
     }
     if list_changes {
         if record.registered.is_none() {
@@ -310,8 +373,8 @@ pub fn set_up(
         fs::create_dir_all(scripts).map_err(message(scripts))?;
         fs::rename(source, &plugin).map_err(message(&plugin))?;
     }
-    if profile_changes {
-        write(&file, old_profile.as_deref(), Some(&new_profile))?;
+    for file in own.iter().filter(|file| file.changes) {
+        write(&file.path, file.old.as_deref(), Some(&file.new))?;
     }
     write(&list, old_list.as_deref(), Some(&new_list))?;
     Ok(report)
@@ -328,6 +391,7 @@ pub fn undo(record_file: &Path, preview: bool) -> Result<Vec<String>, String> {
     for (name, written, original) in [
         (LIST, &record.registered, &record.original),
         (PROFILE, &record.profile, &None),
+        (SCRIPT, &record.script, &None),
     ] {
         let path = record.root.join(name);
         let current = read(&path)?;
@@ -420,6 +484,11 @@ pub fn check(options: &Options) -> Result<Vec<Check>, String> {
         );
     }
     add(
+        "Arabic subtitles are picked first",
+        root.join(SCRIPT).is_file(),
+        "Set up the subtitles again",
+    );
+    add(
         "Profile in the list of mpvacious",
         names("profiles=").iter().any(|name| name == NAME),
         "Set up the subtitles to add it",
@@ -459,6 +528,9 @@ mod tests {
             assert!(text.lines().any(|l| l == line), "{line}");
         }
         assert!(profile(&anki, Path::new("/opt/\"x\"/mujam")).is_err());
+        let text = profile(&anki, Path::new("/usr/bin/mujam")).unwrap();
+        let line = "autoclip_custom_args=/usr/bin/mujam --detach --sentence %MPV_PRIMARY%";
+        assert!(text.lines().any(|l| l == line), "{text}");
     }
 
     #[test]
