@@ -47,7 +47,7 @@ fn check(data: &Path, folder: PathBuf, words: &[String]) -> Result<(), Box<dyn s
                 reading.lemma, reading.pos, reading.gloss
             )?;
         }
-        let entries = library.lookup(&word, reading);
+        let entries = library.lookup(&word, reading, true);
         writeln!(
             out,
             "{}: {} ms",

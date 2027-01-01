@@ -14,8 +14,22 @@ pub const FILE_NAME: &str = "config.toml";
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    pub lookup: Lookup,
     pub anki: anki::Settings,
     pub video: Video,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Lookup {
+    /// Whether a word also brings the entries of its root.
+    pub include_root: bool,
+}
+
+impl Default for Lookup {
+    fn default() -> Lookup {
+        Lookup { include_root: true }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]

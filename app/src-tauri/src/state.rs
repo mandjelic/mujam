@@ -68,12 +68,10 @@ impl State {
         Settings::read(&self.settings_file)
     }
 
-    /// Saves what the page has fields for. A file with an error is not written over.
-    pub fn save_anki(&self, anki: anki::Settings) -> Result<(), String> {
-        let settings = Settings {
-            anki,
-            ..self.settings()?
-        };
+    /// Changes a part of the settings. A file with an error is not written over.
+    pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut settings = self.settings()?;
+        change(&mut settings);
         settings.write(&self.settings_file)
     }
 

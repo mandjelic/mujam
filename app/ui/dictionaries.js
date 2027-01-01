@@ -21,6 +21,7 @@ export async function openDictionaries() {
 }
 
 async function drawList() {
+  ask('settings').then(({ lookup }) => { find('include-root').checked = lookup.include_root; }, () => {});
   const { dictionaries, folders } = await ask('dictionaries');
   const move = async (from, to) => {
     const order = dictionaries.map(one => one.id);
@@ -79,6 +80,7 @@ async function read(button, command, details) {
   });
   await drawList();
 }
+find('include-root').addEventListener('change', event => change('set_include_root', { include: event.target.checked }));
 find('add-folder').addEventListener('click', event => read(event.currentTarget, 'add_folder'));
 find('scan').addEventListener('click', event => read(event.currentTarget, 'scan'));
 listen('scan-progress', step => {

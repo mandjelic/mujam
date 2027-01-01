@@ -46,6 +46,11 @@ async fn waiting<T: Send + 'static>(
     done.await.unwrap_or_else(|e| Err(e.to_string()))
 }
 
+/// A file with an error is reported by `status`, and a lookup goes on without it.
+fn includes_root(state: &State) -> bool {
+    state.settings().unwrap_or_default().lookup.include_root
+}
+
 fn morph(state: &State) -> Result<Arc<Morph>, String> {
     state.morph().ok_or_else(|| NO_DATABASE.to_string())
 }
@@ -99,6 +104,7 @@ pub struct EntryView {
     headword: String,
     html: String,
     matches: bool,
+    of_root: bool,
 }
 
 #[derive(Serialize)]
@@ -114,6 +120,7 @@ fn entries(found: Vec<Entry>) -> Vec<EntryView> {
         dictionary: entry.dictionary,
         headword: entry.headword,
         matches: entry.matches,
+        of_root: entry.of_root,
     });
     views.collect()
 }
@@ -156,7 +163,7 @@ pub fn look_up_word(state: App, target: Target) -> Result<Found, String> {
         target.with_word(&state, |word, _| {
             let library = &state.library;
             let found = match view::active(word, target.reading) {
-                Some(reading) => library.lookup(word, reading),
+                Some(reading) => library.lookup(word, reading, includes_root(&state)),
                 None => library.search(word.target.as_deref().unwrap_or(word.analyzed.token)),
             };
             Ok(Found {
@@ -179,7 +186,7 @@ pub fn search(state: App, text: &str) -> Result<Found, String> {
                 let word = Word::new(&morph, &library.headwords(), word);
                 // An inflected word is no headword, but its dictionary form is.
                 if let (true, Some(reading)) = (found.is_empty(), word.chosen) {
-                    found = library.lookup(&word, reading);
+                    found = library.lookup(&word, reading, includes_root(&state));
                 }
                 Some(view::word(&word, None))
             }
@@ -216,7 +223,13 @@ pub fn settings(state: App) -> Result<Settings, String> {
 #[tauri::command(async)]
 pub fn save_settings(state: App, settings: Settings) -> Result<(), String> {
     settings.anki.check()?;
-    state.save_anki(settings.anki)
+    state.change_settings(|saved| saved.anki = settings.anki)
+}
+
+/// Whether a word also brings the entries of its root.
+#[tauri::command(async)]
+pub fn set_include_root(state: App, include: bool) -> Result<(), String> {
+    state.change_settings(|saved| saved.lookup.include_root = include)
 }
 
 /// Checks the open Anki profile, and creates the deck and the note type when `create` is set.

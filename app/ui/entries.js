@@ -98,7 +98,7 @@ export function showEntries(parent, entries, { names, style }, on) {
     const name = names.get(id) || id;
     let best = all.filter(entry => entry.matches);
     let others = all.filter(entry => !entry.matches);
-    const fits = best.length > 0;
+    const fits = best.some(entry => !entry.of_root);
     // When none of them fits better than the others, all are equal.
     if (!best.length) [best, others] = [all, []];
     const frame = frameOf(best, name, style, on);

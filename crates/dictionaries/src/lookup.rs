@@ -35,6 +35,8 @@ pub struct Entry {
     /// Whether it is about the word that was looked up. If not, it is about another word with the same
     /// letters, or about the whole root.
     pub matches: bool,
+    /// Whether it was found under the root of the word and not under the word itself.
+    pub of_root: bool,
 }
 
 /// A headword to read in one dictionary.
@@ -42,12 +44,13 @@ struct Found {
     headword: String,
     /// Whether its article belongs to the answer whatever is in it.
     always: bool,
+    of_root: bool,
 }
 
 impl Library {
     /// The articles about a reading of a word. They come in the user's order of the dictionaries, and in
-    /// each of these the ones that match come first.
-    pub fn lookup(&self, word: &Word, reading: usize) -> Vec<Entry> {
+    /// each of these the ones that match come first. Those about the root only come `with_root`.
+    pub fn lookup(&self, word: &Word, reading: usize, with_root: bool) -> Vec<Entry> {
         let state = self.state();
         let wanted = wanted(word, reading);
         let forms = guarded(|| Ok(forms::of_reading(&state.headwords, word, reading)));
@@ -57,10 +60,12 @@ impl Library {
                 form.dictionaries.contains(&place)
                     && (form.kind != Kind::VerbWithObject
                         || dictionary.index.about.name.contains("Lane"))
+                    && (with_root || !matches!(form.kind, Kind::Root | Kind::RootNotation))
             });
             let found = forms.map(|form| Found {
                 headword: form.headword.to_string(),
                 always: false,
+                of_root: matches!(form.kind, Kind::Root | Kind::RootNotation),
             });
             found.collect()
         })
@@ -86,6 +91,7 @@ impl Library {
             found.extend(group.map(|headword| Found {
                 headword: headword.text.to_string(),
                 always: false,
+                of_root: false,
             }));
             found.sort_by_key(|found| found.headword != text);
             for form in forms
@@ -96,6 +102,7 @@ impl Library {
                     found.push(Found {
                         headword: form.headword.to_string(),
                         always: form.kind == Kind::RootNotation,
+                        of_root: false,
                     });
                 }
             }
@@ -188,6 +195,7 @@ fn entries(
                 headword: String::new(),
                 html: format!("<p class=\"problem\">{}</p>", html_escape(&error)),
                 matches: true,
+                of_root: false,
             }),
         }
     }
@@ -202,33 +210,37 @@ fn of_dictionary(
     let mut seen_places = HashSet::new();
     let mut seen_articles = HashSet::new();
     let mut sections: Vec<Section> = Vec::new();
-    // For each article its headword, whether it always belongs to the answer, and where its sections are.
-    let mut origins: Vec<(String, bool, Range<usize>)> = Vec::new();
-    for Found { headword, always } in found {
-        for (heading, html) in articles(dictionary, &headword, &mut seen_places)? {
-            if !seen_articles.insert(content(&html, &headword).to_string()) {
+    // For each article how it was found, and where its sections are.
+    let mut origins: Vec<(&Found, Range<usize>)> = Vec::new();
+    for from in &found {
+        let headword = &from.headword;
+        for (heading, html) in articles(dictionary, headword, &mut seen_places)? {
+            if !seen_articles.insert(content(&html, headword).to_string()) {
                 continue;
             }
             let document = html::clean(&html, &dictionary.id);
             let is_dsl = dictionary.format == Format::Dsl;
             let first = sections.len();
             sections.extend(fit::sections(&document, &heading, is_dsl, wanted));
-            origins.push((headword.clone(), always, first..sections.len()));
+            origins.push((from, first..sections.len()));
         }
     }
     let best = fit::best(&sections, wanted);
     let mut entries = Vec::new();
     for matches in [true, false] {
-        for (headword, always, range) in &origins {
-            let parts = range.clone().filter(|&at| (best[at] || *always) == matches);
+        for (from, range) in &origins {
+            let parts = range
+                .clone()
+                .filter(|&at| (best[at] || from.always) == matches);
             let parts: Vec<&Section> = parts.map(|at| &sections[at]).collect();
             let Some(first) = parts.first() else { continue };
             let html: String = parts.iter().map(|part| part.html.as_str()).collect();
             entries.push(Entry {
                 dictionary: dictionary.id.clone(),
-                headword: headword.clone(),
+                headword: from.headword.clone(),
                 html: first.styles.clone() + &html,
                 matches,
+                of_root: from.of_root,
             });
         }
     }

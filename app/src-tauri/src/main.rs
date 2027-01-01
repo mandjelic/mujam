@@ -99,6 +99,7 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::download_database,
             commands::settings,
             commands::save_settings,
+            commands::set_include_root,
             commands::prepare_anki,
             commands::save_card,
             commands::show_card,
