@@ -368,10 +368,8 @@ impl Library {
 /// A short name for a text that is the same in every run of the program.
 fn hash(text: &str) -> String {
     let digest = Sha256::digest(text.as_bytes());
-    digest[..8]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    let start = digest.first_chunk().expect("it has 32 bytes");
+    format!("{:016x}", u64::from_be_bytes(*start))
 }
 
 /// The dictionaries in the folders. The ones that were known before come first, in the old order.

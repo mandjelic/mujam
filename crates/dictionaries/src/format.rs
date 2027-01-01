@@ -26,18 +26,16 @@ impl Format {
     /// dictionary but do not name it.
     pub fn of(path: &Path) -> Option<Format> {
         let name = path.file_name()?.to_str()?.to_lowercase();
-        let plain = name.strip_suffix(".dz").unwrap_or(&name);
-        if name.starts_with('.') {
+        let unpacked = name.strip_suffix(".dz");
+        let (stem, ending) = unpacked.unwrap_or(&name).rsplit_once('.')?;
+        let is_packed = unpacked.is_some();
+        match ending {
             // macOS puts `._book.mdx` beside `book.mdx`.
-            None
-        } else if name.ends_with(".ifo") {
-            Some(Format::StarDict)
-        } else if name.ends_with(".mdx") {
-            Some(Format::Mdict)
-        } else if plain.ends_with(".dsl") && !plain.ends_with("_abrv.dsl") {
-            Some(Format::Dsl)
-        } else {
-            None
+            _ if name.starts_with('.') => None,
+            "ifo" if !is_packed => Some(Format::StarDict),
+            "mdx" if !is_packed => Some(Format::Mdict),
+            "dsl" if !stem.ends_with("_abrv") => Some(Format::Dsl),
+            _ => None,
         }
     }
 

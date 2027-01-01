@@ -88,7 +88,6 @@ listen('scan-progress', step => {
 
 find('download').addEventListener('click', event => busy(event.currentTarget, async () => {
   const note = find('download-note');
-  note.textContent = 'Downloading…';
   try {
     await ask('download_database');
     note.textContent = '';
@@ -100,6 +99,6 @@ find('download').addEventListener('click', event => busy(event.currentTarget, as
 }));
 listen('download-progress', step => {
   progress('download-progress', step);
-  if (step.total && step.done >= step.total) find('download-note').textContent = 'Preparing the database…';
+  find('download-note').textContent = step.step === 'download' ? 'Downloading…' : 'Preparing the database…';
 });
 listen('dictionaries-changed', () => { if (!find('dictionaries').hidden) drawList(); });

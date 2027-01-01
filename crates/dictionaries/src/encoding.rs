@@ -55,9 +55,9 @@ pub fn lines<'a>(
 /// The number of bytes up to the next line feed, which is included.
 fn end_of_line(bytes: &[u8], encoding: &'static Encoding) -> usize {
     let wide = |line_feed: [u8; 2]| {
-        let mut pairs = bytes.chunks_exact(2);
+        let mut pairs = bytes.as_chunks().0.iter();
         pairs
-            .position(|pair| pair == line_feed)
+            .position(|pair| *pair == line_feed)
             .map(|at| 2 * at + 2)
     };
     let end = if encoding == UTF_16LE {

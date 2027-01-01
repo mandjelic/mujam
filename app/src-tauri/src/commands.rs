@@ -37,7 +37,7 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     })
 }
 
-fn database(state: &State) -> Result<Arc<Morph>, String> {
+fn morph(state: &State) -> Result<Arc<Morph>, String> {
     state.morph().ok_or_else(|| NO_DATABASE.to_string())
 }
 
@@ -76,7 +76,7 @@ pub struct SentenceView {
 pub fn read_sentence(state: App, text: &str) -> Result<SentenceView, String> {
     guarded(|| {
         let text = view::one_line(text);
-        let morph = database(&state)?;
+        let morph = morph(&state)?;
         let headwords = state.library.headwords();
         let pieces = view::pieces(&morph, &headwords, &text);
         let pieces = pieces.iter().map(view::piece).collect();
@@ -126,7 +126,7 @@ impl Target {
         state: &State,
         work: impl FnOnce(&Word, String) -> Result<T, String>,
     ) -> Result<T, String> {
-        let morph = database(state)?;
+        let morph = morph(state)?;
         let headwords = state.library.headwords();
         let Some(place) = self.place else {
             let word = view::only_word(&self.text).ok_or("choose a single word")?;
@@ -342,4 +342,14 @@ pub fn remove_folder(app: AppHandle, path: PathBuf) -> Result<String, String> {
     let mut folders = app.state::<State>().library.folders();
     folders.retain(|folder| *folder != path);
     read_folders(&app, &folders)
+}
+
+/// Downloads and compiles the Arabic database.
+#[tauri::command(async)]
+pub fn download_database(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<State>();
+    database::install(&state.data_dir, &|progress| {
+        let _ = app.emit("download-progress", progress);
+    })?;
+    state.open_database()
 }

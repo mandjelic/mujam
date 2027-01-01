@@ -86,6 +86,7 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::scan,
             commands::set_enabled,
             commands::set_order,
+            commands::download_database,
             commands::settings,
             commands::save_settings,
             commands::prepare_anki,

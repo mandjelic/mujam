@@ -203,13 +203,13 @@ fn a_scan_does_only_what_is_new() {
         .unwrap()
         .contains("is missing"));
     assert_eq!(index_files(&place), now);
-    assert!(library.search("كتب").is_empty());
+    assert_eq!(library.search("كتب"), []);
     fs::rename(place.folder.path().join("away"), place.books()).unwrap();
     library.scan(&[place.books()], &|_| {}).unwrap();
     assert_eq!(library.search("كتب").len(), 2);
     library.scan(&[], &|_| {}).unwrap();
-    assert!(library.list().is_empty());
-    assert!(index_files(&place).is_empty());
+    assert_eq!(library.list(), []);
+    assert_eq!(index_files(&place), Vec::<String>::new());
 }
 
 #[test]

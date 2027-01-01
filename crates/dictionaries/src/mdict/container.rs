@@ -152,17 +152,7 @@ impl Container {
 
     /// The list of the key blocks. The cursor is behind the keys then.
     fn read_keys(&self, file: &mut Cursor) -> Result<Option<Vec<Block>>, String> {
-        let list = if !self.is_version_2 {
-            let head = file.bytes(16)?;
-            let mut head = Numbers {
-                rest: &head,
-                width: 4,
-            };
-            let Some([_, _, list_length, _]) = four(&mut head) else {
-                return Ok(None);
-            };
-            file.bytes(list_length as usize)?
-        } else {
+        let list = if self.is_version_2 {
             let head = file.bytes(MAX_HEAD)?;
             let length = if self.is_encrypted(1) {
                 // Only the makers of the dictionary know the key to this head. But its numbers can be
@@ -183,6 +173,16 @@ impl Container {
                 decrypt(&mut list);
             }
             unpacked(&list, MAX_BLOCK).map_err(|error| cannot_unpack(&self.path, &error))?
+        } else {
+            let head = file.bytes(16)?;
+            let mut head = Numbers {
+                rest: &head,
+                width: 4,
+            };
+            let Some([_, _, list_length, _]) = four(&mut head) else {
+                return Ok(None);
+            };
+            file.bytes(list_length as usize)?
         };
         let Some(blocks) = self.key_blocks(&list, file.at) else {
             return Ok(None);

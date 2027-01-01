@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
-use arabic::morph::{self, Morph};
+use arabic::morph::Morph;
 use dictionaries::library::Library;
 
 use crate::paths;
@@ -48,7 +48,7 @@ impl State {
 
     /// Opens the Arabic database, also after it was downloaded.
     pub fn open_database(&self) -> Result<(), String> {
-        let morph = Morph::open(&self.data_dir.join(morph::FILE_NAME))?;
+        let morph = database::open(&self.data_dir)?;
         *self.morph.write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(morph));
         Ok(())
     }

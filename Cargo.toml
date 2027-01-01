@@ -11,6 +11,7 @@ repository = "https://github.com/mandjelic/mujam"
 [workspace.dependencies]
 anki = { path = "crates/anki" }
 arabic = { path = "crates/arabic" }
+database = { path = "crates/database" }
 dictionaries = { path = "crates/dictionaries" }
 fst = "0.4.7"
 memmap2 = "0.9.12"

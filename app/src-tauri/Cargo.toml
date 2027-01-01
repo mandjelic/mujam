@@ -15,6 +15,7 @@ tauri-build = "2.8.1"
 [dependencies]
 anki.workspace = true
 arabic.workspace = true
+database.workspace = true
 dictionaries.workspace = true
 dirs = "6.0.0"
 lexopt = "0.3.2"
