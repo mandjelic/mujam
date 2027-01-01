@@ -115,7 +115,14 @@ fn profile(anki: &anki::Settings, program: &Path) -> Result<String, String> {
         .to_str()
         .filter(|path| !path.contains(['"', '\n', '\r']))
         .ok_or("mpvacious cannot start mujam from a folder with this name. Move mujam first")?;
-    let command = format!("\"{program}\" --detach --sentence %MPV_PRIMARY%");
+    // mpvacious before 26.2.23 splits the command at spaces only and takes quotes as part of the name. Such a
+    // one is in the AUR. So there are quotes only around a path that is of no use without them.
+    let quote = if program.contains(char::is_whitespace) {
+        "\""
+    } else {
+        ""
+    };
+    let command = format!("{quote}{program}{quote} --detach --sentence %MPV_PRIMARY%");
     let mut text = String::new();
     for line in include_str!("../assets/mujam.conf").lines() {
         let key = line.split_once('=').map_or("", |(key, _)| key);
@@ -459,6 +466,9 @@ mod tests {
             assert!(text.lines().any(|l| l == line), "{line}");
         }
         assert!(profile(&anki, Path::new("/opt/\"x\"/mujam")).is_err());
+        let text = profile(&anki, Path::new("/usr/bin/mujam")).unwrap();
+        let line = "autoclip_custom_args=/usr/bin/mujam --detach --sentence %MPV_PRIMARY%";
+        assert!(text.lines().any(|l| l == line), "{text}");
     }
 
     #[test]
