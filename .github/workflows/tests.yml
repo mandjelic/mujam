@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # The crates without the window. They need no system libraries.
-  crates:
+  # On Linux the window needs the development files of WebKitGTK. Windows has all it needs.
+  tests:
     strategy:
       matrix:
         runner: [ubuntu-24.04, windows-2025]
@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo test --locked -p arabic -p database -p dictionaries
       - if: runner.os == 'Linux'
-        run: cargo fmt --check && cargo clippy --locked -p arabic -p database -p dictionaries --all-targets -- -D warnings
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+      - run: cargo test --locked --workspace --no-fail-fast
+      - if: runner.os == 'Linux'
+        run: cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings

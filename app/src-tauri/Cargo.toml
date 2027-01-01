@@ -1,0 +1,45 @@
+[package]
+name = "mujam"
+description = "An Arabic dictionary: click a word of a sentence, read your own dictionaries, save a card to Anki"
+license = "AGPL-3.0-only"
+version.workspace = true
+edition.workspace = true
+# The window library needs a newer compiler than the other crates.
+rust-version = "1.94"
+repository.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8.1"
+
+[dependencies]
+anki.workspace = true
+arabic.workspace = true
+database.workspace = true
+dictionaries.workspace = true
+dirs = "6.0.0"
+lexopt = "0.3.2"
+mpv.workspace = true
+percent-encoding = "2.3.2"
+serde.workspace = true
+tauri = "2.13.1"
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-single-instance = "2.5.5"
+toml = "1.2.3"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18", default-features = false }
+
+[dev-dependencies]
+arabic = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[features]
+# `cargo tauri build` switches this on. Without it the window looks for a development server.
+custom-protocol = ["tauri/custom-protocol"]
+
+[lints]
+workspace = true

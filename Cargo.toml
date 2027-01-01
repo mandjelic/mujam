@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*"]
+members = ["app/src-tauri", "crates/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,11 +9,16 @@ rust-version = "1.91"
 repository = "https://github.com/mandjelic/mujam"
 
 [workspace.dependencies]
+anki = { path = "crates/anki" }
 arabic = { path = "crates/arabic" }
+database = { path = "crates/database" }
+dictionaries = { path = "crates/dictionaries" }
 fst = "0.4.7"
 memmap2 = "0.9.12"
+mpv = { path = "crates/mpv" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.0"
 tempfile = "3.27.0"
 unicode-normalization = "0.1.26"
 

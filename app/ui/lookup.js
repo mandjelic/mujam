@@ -1,0 +1,280 @@
+// The sentence, the clicked word and what the dictionaries say about it.
+
+import { ask, find, make, sentence as asSentence, show } from './backend.js';
+import { selectedText, showEntries } from './entries.js';
+import { closeSuggestions, suggestFor } from './suggestions.js';
+
+/**
+ * What is on the page: `{ sentence, place, text, reading, root }`. `text` is a word that is not in the
+ * sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
+ */
+let view = {};
+let before = [];
+let sources = [];
+let openPage;
+/** Counts the lookups, so that a slow answer does not replace a newer one. */
+let turn = 0;
+/** How many sentences are being opened. They draw the page themselves. */
+let opening = 0;
+/** Whether the word and the entries on the page are those of `view`. */
+let isDrawn = false;
+let isSaving = false;
+/** Whether the word on the page makes a card. */
+let canSave = false;
+/** The word on the page, for messages that come after the reader has gone on. */
+let shownWord = '';
+
+const hasWord = () => view.place != null || view.text != null;
+const target = () => view.text != null
+  ? { text: view.text, place: null, reading: view.reading ?? null }
+  : { text: view.sentence.text, place: view.place, reading: view.reading ?? null };
+
+export function leaveForStart(open) { openPage = open; }
+
+/** Says what is missing before the first lookup. Returns whether words can be taken apart. */
+async function showStart() {
+  const status = await ask('status');
+  const parts = !status.has_database
+    ? ['Download the Arabic database first', 'Mujam needs it to take words apart. It is downloaded once and then works offline.', 'Open Dictionaries']
+    : !status.dictionaries
+      ? ['Add your dictionaries', 'Choose a folder with StarDict, DSL or MDX files. Without them you only see the dictionary form, the root and a short meaning.', 'Open Dictionaries']
+      : null;
+  find('start').hidden = !parts;
+  if (parts) ['start-title', 'start-text', 'start-button'].forEach((id, i) => { find(id).textContent = parts[i]; });
+  if (status.settings_error) show('problem', asSentence(status.settings_error));
+  return status.has_database;
+}
+find('start-button').addEventListener('click', () => openPage('dictionaries'));
+
+/** Draws the page again, after the dictionaries or the colours have changed. */
+export async function refresh() {
+  const mine = turn;
+  await showStart();
+  if (opening || (!view.sentence && view.text == null)) return;
+  const sentence = view.sentence && await ask('read_sentence', { text: view.sentence.text });
+  if (opening || mine !== turn) return;
+  view.sentence = sentence;
+  await draw();
+}
+
+/** Opens a text as the sentence. A single word is looked up at once. */
+export async function openSentence(text) {
+  const mine = ++turn;
+  opening += 1;
+  closeSuggestions();
+  show('problem', '');
+  // It stays there when the lookup fails, so it can be tried again.
+  field.value = text;
+  try {
+    const sentence = await ask('read_sentence', { text });
+    if (mine !== turn) return;
+    if (!sentence.text) return;
+    field.value = sentence.text;
+    const places = sentence.pieces.flatMap((piece, place) => piece.is_word ? [place] : []);
+    before = [];
+    // A text without an Arabic word can still be a headword, in an English dictionary of Arabic.
+    view = places.length
+      ? { sentence, place: places.length === 1 ? places[0] : null }
+      : { text: sentence.text };
+    await draw();
+    field.select();
+  } catch (error) {
+    // Without the database the page says already what to do.
+    if (await showStart() && mine === turn) show('problem', asSentence(error));
+  } finally {
+    opening -= 1;
+  }
+}
+
+function go(change) {
+  before.push(view);
+  view = { ...view, text: undefined, reading: undefined, root: undefined, ...change };
+  return draw();
+}
+
+/**
+ * Looks up a word of an entry. When it is the root or the dictionary form of the word on the page, only the
+ * entries change, so that the card keeps its sentence.
+ */
+async function lookUp(text) {
+  const mine = turn;
+  const belongs = view.place != null && view.text == null
+    && await ask('belongs', { target: target(), text }).catch(() => false);
+  if (mine !== turn) return;
+  await go(belongs ? { reading: view.reading, root: text } : { place: null, text });
+}
+
+function back() {
+  if (!before.length) return;
+  view = before.pop();
+  draw();
+}
+
+function drawSentence() {
+  find('panel').hidden = !view.sentence;
+  if (!view.sentence) return;
+  find('sentence').replaceChildren(...view.sentence.pieces.map((piece, place) => piece.is_word
+    ? make('button', {
+      type: 'button',
+      class: piece.has_entry ? 'has-entry' : null,
+      'aria-pressed': String(view.place === place),
+      onclick: () => go({ place }),
+    }, piece.text)
+    : piece.text));
+}
+
+function drawWord(word, hasEntries) {
+  const reading = word?.readings[word.active];
+  const shown = reading ? reading.lemma : word?.text ?? view.text;
+  shownWord = shown;
+  // The entries are those of the word as it was written. This leads to those of its dictionary form.
+  const isLink = reading && view.text != null && view.reading == null;
+  const line = [isLink
+    ? make('button', { type: 'button', class: 'lemma', dir: 'auto', onclick: () => go({ text: view.text, reading: reading.id }) }, shown)
+    : make('span', { class: 'lemma', dir: 'auto' }, shown)];
+  if (reading?.parts) line.unshift(make('span', { class: 'parts' }, reading.parts));
+  if (reading?.roots.length) {
+    const roots = reading.roots.flatMap(root => [' ', make('button', { type: 'button', onclick: () => go({ text: view.text, reading: view.reading, root }) }, root)]);
+    // The sign is a mirrored character: in text from right to left it would be drawn the other way round.
+    line.push(make('span', { class: 'roots' }, make('span', { dir: 'ltr' }, '√'), ...roots));
+  }
+  if (reading) line.push(make('span', { class: 'label-text', dir: 'ltr', lang: 'en' }, reading.label));
+  find('word-line').replaceChildren(...line);
+
+  // The dictionaries give the meaning. The short one stands in for them.
+  const meaning = reading?.gloss && `Short meaning: ${reading.gloss}`;
+  find('word-note').textContent = hasEntries ? '' : [
+    'No entry found', meaning,
+  ].filter(Boolean).join('. ');
+
+  const others = (word?.readings || []).filter(other => other !== reading);
+  find('readings').replaceChildren(...(others.length ? [
+    make('span', { dir: 'ltr', lang: 'en' }, 'Other readings'),
+    ...others.map(other => make('button', {
+      type: 'button',
+      title: other.gloss,
+      onclick: () => go({ text: view.text, reading: other.id }),
+    }, other.lemma, ' ', make('small', { dir: 'ltr', lang: 'en' }, other.label))),
+  ] : []));
+}
+
+async function draw() {
+  const mine = ++turn;
+  drawSentence();
+  find('back').hidden = !before.length;
+  isDrawn = false;
+  find('save').disabled = true;
+  if (!isSaving) find('saved').replaceChildren();
+  show('problem', '');
+  if (!hasWord()) {
+    find('word').hidden = true;
+    find('entries').replaceChildren();
+    sources = [];
+    return;
+  }
+  try {
+    const isPlain = view.text != null && view.reading == null;
+    const [found, list, ofRoot] = await Promise.all([
+      isPlain ? ask('search', { text: view.text }) : ask('look_up_word', { target: target() }),
+      ask('dictionaries'),
+      view.root && ask('search', { text: view.root }),
+    ]);
+    if (mine !== turn) return;
+    if (ofRoot?.entries.length) found.entries = ofRoot.entries;
+    const names = new Map(list.dictionaries.map(one => [one.id, one.name]));
+    drawWord(found.word, found.entries.length > 0);
+    find('word').hidden = false;
+    // A phrase or a word of another language makes no card of its own.
+    canSave = Boolean(found.word);
+    sources = showEntries(find('entries'), found.entries, { names, style: list.style }, {
+      lookUp, save, key: shortcuts, problem: error => show('problem', asSentence(error)),
+    });
+    if (!canSave) for (const button of find('entries').querySelectorAll('header button')) button.hidden = true;
+    find('save-plain').hidden = !canSave || !sources.length;
+    isDrawn = true;
+    allowSaving();
+  } catch (error) {
+    if (mine !== turn) return;
+    find('word').hidden = true;
+    find('entries').replaceChildren();
+    sources = [];
+    show('problem', asSentence(error));
+  }
+}
+
+/** The dictionary for a card when the reader names none. One about the word goes before one about its root. */
+const favourite = () => sources.find(source => source.fits) || sources[0];
+
+function allowSaving() {
+  const buttons = [find('save'), find('save-plain'), ...find('entries').querySelectorAll('header button')];
+  for (const one of buttons) one.disabled = isSaving || !isDrawn || !canSave;
+}
+
+/** Saves a card with the selected text, else with the text of the given dictionary. */
+async function save(source) {
+  if (isSaving || !isDrawn || !canSave) return;
+  const status = find('saved');
+  const word = shownWord;
+  const saved = view;
+  const selected = source === null ? '' : selectedText();
+  const definition = selected || source?.text() || '';
+  const card = { target: target(), definition, sound: source?.sound() || null };
+  isSaving = true;
+  allowSaving();
+  status.replaceChildren('Saving…');
+  let answer;
+  try {
+    const note = await ask('save_card', { card });
+    const what = selected ? 'the selected text' : source ? source.name : 'no definition';
+    const open = make('button', {
+      type: 'button',
+      class: 'button button-quiet control',
+      onclick: () => ask('show_card', { note }).catch(error => status.replaceChildren(asSentence(error))),
+    }, 'Show in Anki');
+    answer = [`Saved with ${what}.`, ' ', open];
+  } catch (error) {
+    answer = [make('span', { class: 'problem' }, asSentence(error))];
+  }
+  isSaving = false;
+  allowSaving();
+  // The reader may look at another word by now, but must still learn what has become of this one.
+  if (view !== saved) answer.unshift(make('bdi', {}, word), ': ');
+  status.replaceChildren(...answer);
+}
+
+const field = find('text');
+find('ask').addEventListener('submit', event => {
+  event.preventDefault();
+  openSentence(field.value);
+});
+// A line break in the field would be of no use, because a sentence is one line.
+field.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented) {
+    event.preventDefault();
+    openSentence(field.value);
+  }
+});
+suggestFor(field, openSentence);
+// The button must not take the selection away before `save` has read it.
+find('save').addEventListener('mousedown', event => event.preventDefault());
+find('save').addEventListener('click', () => save(favourite()));
+find('save-plain').addEventListener('click', () => save(null));
+find('back').addEventListener('click', back);
+
+function shortcuts(event) {
+  if (find('look-up').hidden) return;
+  const withControl = event.ctrlKey && !event.altKey && !event.shiftKey;
+  if (withControl && event.code === 'KeyS') {
+    event.preventDefault();
+    save(favourite());
+  } else if (withControl && event.code === 'KeyL') {
+    event.preventDefault();
+    field.focus();
+    field.select();
+  } else if (event.altKey && event.key === 'ArrowLeft') {
+    event.preventDefault();
+    back();
+  }
+}
+document.addEventListener('keydown', shortcuts);
+document.addEventListener('mouseup', event => { if (event.button === 3) back(); });

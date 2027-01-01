@@ -55,12 +55,16 @@ fn names(library: &Library) -> Vec<String> {
 /// The articles for the reading of a word with this dictionary form: the start of each, and whether it
 /// matches.
 fn lookup(library: &Library, token: &str, lemma: &str) -> Vec<(String, bool)> {
+    short(entries(library, token, lemma, true))
+}
+
+fn entries(library: &Library, token: &str, lemma: &str, with_root: bool) -> Vec<Entry> {
     let morph = Morph::compiled(&mini_db());
     let headwords = library.headwords();
     let word = Word::new(&morph, &headwords, token);
     let mut readings = word.analyzed.readings.iter();
     let reading = readings.position(|reading| reading.lemma == lemma).unwrap();
-    short(library.lookup(&word, reading))
+    library.lookup(&word, reading, with_root)
 }
 
 fn short(entries: Vec<Entry>) -> Vec<(String, bool)> {
@@ -99,6 +103,12 @@ fn the_articles_of_a_clicked_word_come_before_those_of_other_words() {
         ("book", true),
     ];
     assert_eq!(found, expected(&all));
+
+    let with_root = entries(&library, "والكتاب", "كِتاب", true);
+    let of_root: Vec<bool> = with_root.iter().map(|entry| entry.of_root).collect();
+    assert_eq!(of_root, [false, false, true, true, false]);
+    let without = entries(&library, "والكتاب", "كِتاب", false);
+    assert_eq!(short(without), expected(&[all[0], all[1], all[4]]));
 }
 
 #[test]
