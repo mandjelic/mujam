@@ -136,7 +136,7 @@ pub struct Progress {
 /// The progress is told each time when so many bytes have come.
 const PART: u64 = 1 << 17;
 /// The seconds to wait before a download that has failed is tried again, from its start.
-const PAUSES: [u64; 2] = [1, 2];
+const PAUSES: [u64; 3] = [1, 2, 4];
 
 const CHANGED: &str = "the downloaded file is damaged or has changed. Try again";
 
@@ -228,13 +228,23 @@ fn install_with(
         let path = files.join(LIST);
         fs::write(&path, list)?;
         sync(&path)?;
-        // What is there now is not complete.
-        if target.exists() {
-            fs::remove_dir_all(&target)?;
-        }
-        fs::rename(&files, &target)
+        replace(&target, &files, &work.path().join("old"))
     };
     finish().map_err(cannot_write)
+}
+
+/// Puts the new folder in the place of the old one, if there is one, and the old one aside. After an error the old
+/// one is where it was: its set is not complete, but the dictionaries that it still has can be read.
+fn replace(target: &Path, new: &Path, aside: &Path) -> io::Result<()> {
+    let has_old = target.exists();
+    if has_old {
+        fs::rename(target, aside)?;
+    }
+    let replaced = fs::rename(new, target);
+    if replaced.is_err() && has_old {
+        fs::rename(aside, target)?;
+    }
+    replaced
 }
 
 /// Deletes what is left of downloads during which the program ended. What cannot be deleted now is deleted
@@ -559,6 +569,27 @@ mod tests {
             assert!(is_there(data.path(), &set), "{at}");
             assert_eq!(fs::read_to_string(&file).unwrap(), "text", "{at}");
         }
+    }
+
+    #[test]
+    fn the_old_folder_stays_when_the_new_one_cannot_take_its_place() {
+        let data = tempfile::tempdir().unwrap();
+        let [target, new, aside] = ["set", "new", "old"].map(|name| data.path().join(name));
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join(FILE), "still works").unwrap();
+        // There is no new folder.
+        replace(&target, &new, &aside).unwrap_err();
+        assert_eq!(
+            fs::read_to_string(target.join(FILE)).unwrap(),
+            "still works"
+        );
+        assert!(!aside.exists());
+
+        fs::create_dir(&new).unwrap();
+        fs::write(new.join(FILE), "new").unwrap();
+        replace(&target, &new, &aside).unwrap();
+        assert_eq!(fs::read_to_string(target.join(FILE)).unwrap(), "new");
+        assert!(!new.exists());
     }
 
     #[test]

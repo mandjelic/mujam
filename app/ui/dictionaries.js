@@ -27,7 +27,9 @@ async function drawList() {
     const order = dictionaries.map(one => one.id);
     order.splice(to, 0, ...order.splice(from, 1));
     await change('set_order', { ids: order });
-    find('dictionary-list').children[to]?.querySelector(to < from ? '.up' : '.down')?.focus();
+    // At an end of the list only the other arrow can be pressed.
+    const row = find('dictionary-list').children[to];
+    (row?.querySelector(to < from ? '.up:enabled' : '.down:enabled') || row?.querySelector(':is(.up, .down):enabled'))?.focus();
   };
   find('dictionary-list').replaceChildren(...dictionaries.map((one, at) => {
     const detail = one.error

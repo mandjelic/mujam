@@ -225,6 +225,14 @@
     padding-block: 4px;
     grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--column)) minmax(max-content, 1fr);
   }
+  @media (width >= 1350px) {
+    .toolbar:has(#side-toggle[aria-expanded="true"]) {
+      grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--column)) 1fr calc(var(--side) - calc(4px * 2));
+    }
+    .toolbar:has(#side-toggle[aria-expanded="true"]) #side-toggle {
+      grid-column-start: 4;
+    }
+  }
   .tools {
     display: flex;
     align-items: center;
@@ -334,9 +342,10 @@
     background-color: var(--selected);
   }
   :root {
-    --column: 1080px;
+    --column: 1380px;
     --beside: 212px;
     --line: 43px;
+    --side: clamp(140px, 26vw, 250px);
   }
   .body {
     display: flex;
@@ -367,7 +376,7 @@
     border-left-width: 1px;
     border-color: var(--rule);
     background-color: var(--chrome);
-    width: clamp(140px, 26%, 250px);
+    width: var(--side);
   }
   .side section {
     display: flex;
@@ -583,8 +592,35 @@
     cursor: pointer;
   }
   progress {
+    height: calc(4px * 1.5);
     width: 100%;
-    accent-color: var(--accent);
+    appearance: none;
+    overflow: hidden;
+    border-radius: 4px;
+    background-color: var(--rule);
+  }
+  progress::-webkit-progress-bar {
+    background-color: transparent;
+  }
+  progress::-webkit-progress-value {
+    background-color: var(--accent);
+  }
+  progress:indeterminate {
+    background: linear-gradient(var(--accent) 0 0) no-repeat 0 / 30% 100% var(--rule);
+    animation: wait 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes wait {
+    to {
+      background-position: 100%;
+    }
+  }
+  @media (forced-colors: active) {
+    progress {
+      forced-color-adjust: none;
+      border: 1px solid CanvasText;
+      --rule: Canvas;
+      --accent: Highlight;
+    }
   }
   summary {
     width: fit-content;
@@ -663,6 +699,14 @@
   }
   .sentence button[aria-pressed="true"] {
     background: linear-gradient(var(--accent) 0 0) no-repeat center 92% / 100% 2px, linear-gradient(var(--selected) 0 0) no-repeat center 60% / 100% 80%;
+  }
+  @media (forced-colors: active) {
+    .sentence .has-entry {
+      text-decoration: underline dotted;
+    }
+    .sentence button[aria-pressed="true"] {
+      text-decoration: underline 3px;
+    }
   }
   .columns {
     margin-inline: auto;

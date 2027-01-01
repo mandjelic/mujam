@@ -34,6 +34,11 @@ let current = {};
 let cleared = [];
 let open = () => {};
 
+/** Scrolls the history to what is on the page. */
+function showCurrent() {
+  find('history-list').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+}
+
 function draw() {
   find('history-empty').hidden = past.length > 0;
   find('history-empty').textContent = cleared.length ? 'The history is cleared.' : 'Sentences and words you look up appear here.';
@@ -52,7 +57,7 @@ function draw() {
     const word = isHere && words.find(one => one.label === current.label);
     return [row(input, null, isHere && !word), ...words.map(one => row(input, one, one === word))];
   }));
-  find('history-list').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+  showCurrent();
 }
 
 /** Puts a sentence at the top of the list. It stands there once and keeps its words. */
@@ -94,6 +99,8 @@ export function listFound(sections) {
       element.scrollIntoView();
     },
   }, name))));
+  // This list takes its height from the history.
+  showCurrent();
 }
 
 function setOpen(isOpen) {

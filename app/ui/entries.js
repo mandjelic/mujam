@@ -41,13 +41,17 @@ function lookUpSelected(page, on) {
 
 /**
  * Some MDX files repeat the headword in a line of its own before the article. The line above the frame has it already, so
- * it is hidden here (entry.css). A card gets it all the same. Anything more than the headword stays in view.
+ * it is hidden here (entry.css), like the heading that StarDict and DSL entries get from this program. A card gets it all
+ * the same. Anything more than the headword stays in view.
  */
 function hideHeadword(article, headword) {
+  const isHeadword = text => text.trim().normalize() === headword.normalize();
+  const heading = article.querySelector(':scope > h3.headword:first-child');
+  if (heading && !isHeadword(heading.textContent)) heading.classList.add('says-more');
   const text = article.firstChild;
   if (text?.nodeType !== Node.TEXT_NODE) return;
   const end = text.data.indexOf('\n') + 1;
-  if (!end || text.data.slice(0, end).trim().normalize() !== headword.normalize()) return;
+  if (!end || !isHeadword(text.data.slice(0, end))) return;
   text.splitText(end);
   const line = make('span', { class: 'headword-again' });
   text.before(line);
@@ -110,8 +114,17 @@ function soundOf(frame) {
 const selectedIn = frames =>
   frames.map(frame => frame.contentWindow?.getSelection().toString().trim()).find(Boolean) || '';
 
+/** What the reader has selected of one of these headwords, which stand above the frames. */
+function selectedOf(words) {
+  const selection = getSelection();
+  const isIn = word => word.contains(selection.anchorNode) && word.contains(selection.focusNode);
+  return words.some(isIn) ? selection.toString().trim() : '';
+}
+
+const all = selector => Array.from(document.querySelectorAll(selector));
+
 /** What the reader has selected in any entry. */
-export const selectedText = () => selectedIn(Array.from(document.querySelectorAll('#entries iframe')));
+export const selectedText = () => selectedIn(all('#entries iframe')) || selectedOf(all('#entries .entry-word'));
 
 /**
  * Makes the sections of all dictionaries. `names` leads from an id to a name, and `style` is for the
@@ -139,7 +152,7 @@ export function showEntries(parent, entries, { names, style }, on) {
         section: () => element.closest('.dictionary'),
         fits: entry.matches && !entry.of_root,
         text: () => textOf(frame),
-        selected: () => (frame ? selectedIn([frame]) : ''),
+        selected: () => (frame ? selectedIn([frame]) : '') || selectedOf([word]),
         sound: () => soundOf(frame),
       };
       const save = make('button', {

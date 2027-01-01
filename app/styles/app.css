@@ -75,6 +75,11 @@
 
   /* In a wide window the box stands over the text of the pages, which has the same width. */
   .toolbar { @apply grid flex-none items-center gap-2 border-b border-rule bg-chrome px-1.5 py-1; grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--column)) minmax(max-content, 1fr); }
+  /* The side panel takes its width from the pages, and so from the box. */
+  @media (width >= 1350px) {
+    .toolbar:has(#side-toggle[aria-expanded="true"]) { grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--column)) 1fr calc(var(--side) - --spacing(2)); }
+    .toolbar:has(#side-toggle[aria-expanded="true"]) #side-toggle { @apply col-start-4; }
+  }
   .tools { @apply flex items-center gap-0.5; }
   .tools .line { @apply mx-1 h-4 w-px bg-rule; }
   .tool { @apply inline-flex size-7 items-center justify-center rounded-md; }
@@ -97,13 +102,14 @@
 
   /* ---- The pages and the side panel ---- */
 
-  /* Everything that can be pressed or has a ground begins 6 px from the edge, and every text 12 px. */
-  :root { --column: 1080px; --beside: 212px; --line: 43px; }
+  /* Everything that can be pressed or has a ground begins 6 px from the edge, and every text 12 px. With a column of
+     1380 px the sentence box stands exactly over it in a window of 1920 px, also beside the side panel. */
+  :root { --column: 1380px; --beside: 212px; --line: 43px; --side: clamp(140px, 26vw, 250px); }
   .body { @apply flex min-h-0 flex-1; }
   .pages { @apply flex min-w-0 flex-1 flex-col overflow-y-auto; container: pages / size; scroll-padding-top: calc(var(--sentence, 0px) + --spacing(1)); }
   .page { @apply flex w-full flex-auto shrink-0 flex-col; }
 
-  .side { @apply flex flex-none flex-col border-l border-rule bg-chrome; width: clamp(140px, 26%, 250px); }
+  .side { @apply flex flex-none flex-col border-l border-rule bg-chrome; width: var(--side); }
   .side section { @apply flex min-h-0 flex-col; }
   .side .history { @apply flex-1; }
   #found { @apply flex-none border-b border-rule pb-1; max-height: 50%; }
@@ -149,7 +155,17 @@
   .field select { @apply max-w-full self-start; width: 200px; }
   .choice { @apply flex min-h-6 items-center gap-2 self-start; }
   input[type="checkbox"] { @apply size-4 flex-none cursor-pointer; }
-  progress { @apply w-full; accent-color: var(--accent); }
+  /* Without these rules the web views would draw it in grey and green, because the base styles take its border away. While
+     nobody knows how much is still to come, a part of it moves. */
+  progress { @apply h-1.5 w-full appearance-none overflow-hidden rounded-sm bg-rule; }
+  progress::-webkit-progress-bar { @apply bg-transparent; }
+  progress::-webkit-progress-value { @apply bg-accent; }
+  progress:indeterminate { background: linear-gradient(var(--accent) 0 0) no-repeat 0 / 30% 100% var(--rule); animation: wait 1.6s ease-in-out infinite alternate; }
+  @keyframes wait { to { background-position: 100%; } }
+  /* Where Windows chooses the colours itself, it would take these away. */
+  @media (forced-colors: active) {
+    progress { forced-color-adjust: none; border: 1px solid CanvasText; --rule: Canvas; --accent: Highlight; }
+  }
   summary { @apply w-fit; }
   summary:hover { @apply text-accent; }
 
@@ -174,6 +190,12 @@
   .sentence .has-entry { background-image: repeating-linear-gradient(90deg, var(--ink-muted) 0 1px, transparent 1px 3px); }
   .sentence button:hover { @apply text-accent; }
   .sentence button[aria-pressed="true"] { background: linear-gradient(var(--accent) 0 0) no-repeat center 92% / 100% 2px, linear-gradient(var(--selected) 0 0) no-repeat center 60% / 100% 80%; }
+
+  /* Where Windows chooses the colours itself, it takes every ground away. */
+  @media (forced-colors: active) {
+    .sentence .has-entry { text-decoration: underline dotted; }
+    .sentence button[aria-pressed="true"] { text-decoration: underline 3px; }
+  }
 
   /* ---- The word beside its entries ---- */
 
