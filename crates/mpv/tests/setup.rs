@@ -42,6 +42,10 @@ impl Home {
         self.folder.path().join("mpv/script-opts").join(name)
     }
 
+    fn script(&self) -> PathBuf {
+        self.folder.path().join("mpv/scripts/mujam.lua")
+    }
+
     fn set_up(&self, preview: bool) -> Result<Vec<String>, String> {
         set_up(&self.options, &anki::Settings::default(), preview)
     }
@@ -68,9 +72,10 @@ fn other_profiles_survive_the_set_up_and_its_undo() {
     assert!(fs::read_to_string(&list).unwrap().ends_with("active=mujam"));
 
     undo(&home.options.record, true).unwrap();
-    assert!(home.file("mujam.conf").exists());
+    assert!(home.file("mujam.conf").exists() && home.script().exists());
     undo(&home.options.record, false).unwrap();
     assert!(!home.file("mujam.conf").exists() && !home.options.record.exists());
+    assert!(!home.script().exists());
     assert_eq!(fs::read_to_string(&list).unwrap(), original);
     let plugin = home.folder.path().join("mpv/scripts/mpvacious/main.lua");
     assert!(plugin.exists());
@@ -159,4 +164,21 @@ fn the_check_says_what_is_missing() {
     assert!(ok("mpvacious") && !ok("Profile for mujam") && !ok("list"));
     home.set_up(false).unwrap();
     assert!(ok("Profile for mujam") && ok("list") && ok("this mujam") && ok("active"));
+}
+
+/// A set-up from before there was the script left a record without it.
+#[test]
+fn an_older_set_up_gets_the_script() {
+    let home = Home::new();
+    home.set_up(false).unwrap();
+    fs::remove_file(home.script()).unwrap();
+    let text = fs::read_to_string(&home.options.record).unwrap();
+    let mut record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    record.as_object_mut().unwrap().remove("script").unwrap();
+    fs::write(&home.options.record, record.to_string()).unwrap();
+
+    home.set_up(false).unwrap();
+    assert!(home.script().exists());
+    undo(&home.options.record, false).unwrap();
+    assert!(!home.script().exists());
 }

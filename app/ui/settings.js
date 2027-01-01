@@ -106,7 +106,7 @@ async function plan(button, command, details, title, go, done) {
 }
 find('video-set-up').addEventListener('click', event => plan(event.currentTarget, 'set_up_video',
   { activate: find('activate').checked }, 'Close mpv first. This will be done:', 'Make these changes',
-  'The subtitles are set up. In mpv, pause on a line, press a to open the menu, and press t to send each line here.'));
+  'The subtitles are set up. Each subtitle now opens here, and Arabic ones are picked first. To stop that in mpv, press a and then t.'));
 find('video-undo').addEventListener('click', event => plan(event.currentTarget, 'undo_video', {},
   'Close mpv first. This will be undone:', 'Undo these changes', 'The set-up is undone. mpv itself is still installed.'));
 find('video-check').addEventListener('click', event => busy(event.currentTarget, checkVideo));
