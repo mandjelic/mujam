@@ -18,6 +18,7 @@ find('anki-connect_port').max = 65535;
 
 export async function openSettings() {
   show('anki-problem', '');
+  find('anki-note').textContent = '';
   try {
     current = await ask('settings');
   } catch (error) {
@@ -66,6 +67,7 @@ async function withForm(button, work) {
     }
   });
 }
+find('anki-form').addEventListener('input', () => { find('anki-note').textContent = 'These changes are not saved yet.'; });
 find('anki-form').addEventListener('submit', event => {
   event.preventDefault();
   withForm(event.submitter, async () => 'The settings are saved.');

@@ -487,7 +487,8 @@ mod tests {
             "<div><!--</div>-->".repeat(200_000),
             "<div title=\"</div>\">".repeat(200_000),
             "<optgroup>".repeat(200_000),
-            fonts.concat() + &"<p>x".repeat(50_000),
+            // Each paragraph opens all of them anew.
+            "<p>".to_owned() + &fonts.concat() + &"<p>x".repeat(50_000),
             "a<br>".repeat(MAX_NODES),
         ] {
             let start = html.get(..30).unwrap_or_default();

@@ -30,11 +30,15 @@ function keep(name, value) {
  */
 let past = [kept(HISTORY)].flat().filter(one => typeof one?.input === 'string' && Array.isArray(one.words));
 let current = {};
+/** What was cleared last, until something new is looked up. */
+let cleared = [];
 let open = () => {};
 
 function draw() {
   find('history-empty').hidden = past.length > 0;
-  find('history-clear').hidden = !past.length;
+  find('history-empty').textContent = cleared.length ? 'The history is cleared.' : 'Sentences and words you look up appear here.';
+  find('history-clear').hidden = !past.length && !cleared.length;
+  find('history-clear').textContent = cleared.length ? 'Undo' : 'Clear';
   const row = (input, word, isCurrent) => make('li', {}, make('button', {
     type: 'button',
     class: word ? 'word' : 'sentence-row',
@@ -55,6 +59,7 @@ function draw() {
 export function rememberInput(input) {
   const known = past.find(one => one.input === input);
   past = [known || { input, words: [] }, ...past.filter(one => one !== known)].slice(0, MOST);
+  cleared = [];
   keep(HISTORY, past);
 }
 
@@ -101,8 +106,8 @@ find('side-toggle').addEventListener('click', () => {
   keep(IS_OPEN, isOpen);
 });
 find('history-clear').addEventListener('click', () => {
-  past = [];
-  localStorage.removeItem(HISTORY);
+  [past, cleared] = cleared.length ? [cleared, []] : [[], past];
+  keep(HISTORY, past);
   draw();
 });
 setOpen(kept(IS_OPEN) === true);

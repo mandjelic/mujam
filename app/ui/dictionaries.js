@@ -85,7 +85,7 @@ find('add-folder').addEventListener('click', event => read(event.currentTarget, 
 find('scan').addEventListener('click', event => read(event.currentTarget, 'scan'));
 listen('scan-progress', step => {
   progress('scan-progress', step);
-  say(`Reading ${step.name}`);
+  say(`Reading ${step.name}…`);
 });
 
 find('download').addEventListener('click', event => busy(event.currentTarget, async () => {

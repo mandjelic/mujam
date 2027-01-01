@@ -34,16 +34,20 @@ const target = () => view.text != null
 
 export function leaveForStart(open) { openPage = open; }
 
-/** Says what is missing before the first lookup. Returns whether words can be taken apart. */
+/** Says what is missing before the first lookup, or how to begin. Returns whether words can be taken apart. */
 async function showStart() {
   const status = await ask('status');
-  const parts = !status.has_database
-    ? ['Download the Arabic database first', 'Mujam needs it to take words apart. It is downloaded once and then works offline.', 'Open Dictionaries']
+  const isEmpty = !opening && !view.sentence && view.text == null;
+  const missing = !status.has_database
+    ? ['Download the Arabic database first', 'Mujam needs it to take words apart. It is downloaded once and then works offline.']
     : !status.dictionaries
-      ? ['Add your dictionaries', 'Choose a folder with StarDict, DSL or MDX files. Without them you only see the dictionary form, the root and a short meaning.', 'Open Dictionaries']
+      ? ['Add your dictionaries', 'Choose a folder with StarDict, DSL or MDX files. Without them you only see the dictionary form, the root and a short meaning.']
       : null;
+  const parts = missing || (isEmpty && ['Look up a sentence', 'Type or paste Arabic text above and press Enter. Then click a word to see its entries.']);
   find('start').hidden = !parts;
-  if (parts) ['start-title', 'start-text', 'start-button'].forEach((id, i) => { find(id).textContent = parts[i]; });
+  find('start-mark').hidden = !isEmpty;
+  find('start-button').hidden = !missing;
+  if (parts) ['start-title', 'start-text'].forEach((id, i) => { find(id).textContent = parts[i]; });
   if (status.settings_error) show('problem', asSentence(status.settings_error));
   return status.has_database;
 }
@@ -183,15 +187,15 @@ function drawWord(word, hasEntries) {
   shownWord = shown;
   // The entries are those of the word as it was written. This leads to those of its dictionary form.
   const isLink = reading && view.text != null && view.reading == null;
-  const line = [isLink
-    ? make('button', { type: 'button', class: 'lemma', dir: 'auto', onclick: () => go({ text: view.text, reading: reading.id }) }, shown)
-    : make('span', { class: 'lemma', dir: 'auto' }, shown)];
-  if (reading?.parts) line.unshift(make('span', { class: 'parts' }, reading.parts));
+  const line = [make('h1', { class: 'lemma', dir: 'auto' }, isLink
+    ? make('button', { type: 'button', onclick: () => go({ text: view.text, reading: reading.id }) }, shown)
+    : shown)];
   if (reading?.roots.length) {
     const roots = reading.roots.flatMap(root => [' ', make('button', { type: 'button', onclick: () => go({ text: view.text, reading: view.reading, root }) }, root)]);
     // The sign is a mirrored character: in text from right to left it would be drawn the other way round.
     line.push(make('span', { class: 'roots' }, make('span', { dir: 'ltr' }, '√'), ...roots));
   }
+  if (reading?.parts) line.push(make('span', { class: 'parts' }, reading.parts));
   if (reading) line.push(make('span', { class: 'label-text', dir: 'ltr', lang: 'en' }, reading.label));
   find('word-line').replaceChildren(...line);
 
@@ -224,6 +228,10 @@ async function draw({ isNew = false, isSame = false } = {}) {
   allowMoving();
   if (!isSame) find('pages').scrollTop = 0;
   isDrawn = false;
+  // Without a button it only says how to begin.
+  if (find('start-button').hidden) find('start').hidden = true;
+  find('start-mark').hidden = true;
+  show('hint', hasWord() ? '' : 'Click a word to see its entries.');
   if (!isSaving) find('saved').replaceChildren();
   show('problem', '');
   if (!hasWord()) {
