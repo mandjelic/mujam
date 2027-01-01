@@ -12,7 +12,7 @@ use encoding_rs::{UTF_16LE, UTF_8};
 
 use crate::encoding::decode;
 use crate::files::Files;
-use crate::reader::{Article, Place, Reader};
+use crate::reader::{sibling, Article, Place, Reader};
 use container::Container;
 
 /// What an article consists of when it is that of another headword.
@@ -81,11 +81,9 @@ impl Mdict {
 
 /// The files with pictures and sounds of the dictionary at this path.
 fn files_of(path: &Path) -> Vec<PathBuf> {
-    let numbered = (1..).map(|number| path.with_extension(format!("{number}.mdd")));
-    let mut files = vec![path.with_extension("mdd")];
-    files.retain(|file| file.is_file());
-    files.extend(numbered.take_while(|file| file.is_file()));
-    files
+    let first = sibling(path, &[".mdd"]).into_iter();
+    let others = (1..).map_while(|number| sibling(path, &[&format!(".{number}.mdd")]));
+    first.chain(others).collect()
 }
 
 /// Three lines for each style: its number, what comes before the text, and what behind it.

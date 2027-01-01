@@ -4,13 +4,14 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use unicode_normalization::UnicodeNormalization;
 use zip::ZipArchive;
 
+use crate::data::{read_up_to, MAX_PIECE};
 use crate::reader::{file_in, parts};
 
 pub struct Files {
@@ -64,10 +65,8 @@ impl Archive {
         let opened = self.opened.get_or_init(|| open(&self.path)).as_ref()?;
         let place = *opened.places.get(&key(name)?)?;
         let mut archive = opened.archive.lock().ok()?;
-        let mut file = archive.by_index(place).ok()?;
-        let mut content = Vec::new();
-        file.read_to_end(&mut content).ok()?;
-        Some(content)
+        let file = archive.by_index(place).ok()?;
+        read_up_to(MAX_PIECE, file).ok()
     }
 }
 

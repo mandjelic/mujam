@@ -33,7 +33,7 @@ use crate::format::Format;
 use crate::reader::{Place, Reader};
 
 /// To be changed whenever `build` writes something else for the same dictionary.
-const MAGIC: &[u8; 8] = b"MUJMAR01";
+const MAGIC: &[u8; 8] = b"MUJMAR02";
 const OTHER_VERSION: &str = "the index was built by another version of Mujam";
 const DAMAGED: &str = headwords::DAMAGED;
 
@@ -59,6 +59,12 @@ impl Source {
     pub fn all(format: Format, path: &Path) -> Vec<Source> {
         let sources = format.sources(path).into_iter();
         sources.filter_map(|path| Source::of(&path)).collect()
+    }
+
+    /// Whether the file of the dictionary at this path is still the same.
+    pub fn is_unchanged(&self, dictionary: &Path) -> bool {
+        let now = Source::of(&dictionary.with_file_name(&self.name));
+        now.as_ref() == Some(self)
     }
 
     fn of(path: &Path) -> Option<Source> {

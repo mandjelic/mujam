@@ -23,10 +23,13 @@ use encoding_rs::{Encoding, WINDOWS_1250, WINDOWS_1251, WINDOWS_1252};
 use crate::data::Data;
 use crate::encoding::{decode, lines, sniff};
 use crate::files::Files;
-use crate::reader::{Article, Place, Reader};
+use crate::reader::{beside, Article, Place, Reader};
 
 /// How much of the file is read to find its name and its encoding.
 const START: usize = 1 << 16;
+
+/// A line that is longer is no headword. In a broken file it can be as long as the file.
+const MAX_LETTERS: usize = 1000;
 
 /// How many forms a headword with optional parts can have. Every part doubles their number.
 const MAX_FORMS: usize = 64;
@@ -56,12 +59,9 @@ impl Dsl {
         }
         let name = name.ok_or_else(|| format!("{} is no DSL file", path.display()))?;
         let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-        let plain_name = file_name.strip_suffix(".dz").unwrap_or(&file_name);
-        let stem = plain_name.strip_suffix(".dsl").unwrap_or(plain_name);
-        let abbreviations = [".dsl", ".dsl.dz"]
-            .map(|ending| path.with_file_name(format!("{stem}_abrv{ending}")))
-            .into_iter()
-            .find(|path| path.is_file());
+        let plain_name = without_ending(&file_name, ".dz");
+        let stem = without_ending(plain_name, ".dsl");
+        let abbreviations = [".dsl", ".dsl.dz"].map(|ending| format!("{stem}_abrv{ending}"));
         Ok(Dsl {
             name: if name.is_empty() {
                 stem.to_string()
@@ -69,7 +69,7 @@ impl Dsl {
                 name
             },
             files: Files::new(path, &[plain_name, &file_name]),
-            abbreviations_file: abbreviations,
+            abbreviations_file: beside(path, &abbreviations),
             abbreviations: OnceLock::new(),
             data,
             encoding,
@@ -120,6 +120,16 @@ impl Reader for Dsl {
 
     fn file_beside(&self, name: &str) -> Option<Vec<u8>> {
         self.files.read(name)
+    }
+}
+
+fn without_ending<'a>(name: &'a str, ending: &str) -> &'a str {
+    let length = name.len().saturating_sub(ending.len());
+    let (start, end) = name.split_at_checked(length).unwrap_or((name, ""));
+    if end.eq_ignore_ascii_case(ending) {
+        start
+    } else {
+        name
     }
 }
 
@@ -275,6 +285,9 @@ fn forms(headword: &str, main: &str) -> Vec<String> {
             _ if depth > 0 => {}
             ('~', false) => found.extend(main.chars().map(|c| (c, true))),
             _ => found.push(letter),
+        }
+        if found.len() > MAX_LETTERS {
+            return Vec::new();
         }
     }
     let mut open = vec![found];

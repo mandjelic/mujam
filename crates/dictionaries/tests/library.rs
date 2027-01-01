@@ -229,6 +229,121 @@ fn a_scan_does_only_what_is_new() {
 }
 
 #[test]
+fn a_disk_can_be_taken_out_and_put_in_again() {
+    let place = Place::new();
+    place.dsl("a.dsl", "A", "كتب\n\ta\n");
+    place.dsl("sub/b.dsl", "B", "كتب\n\tb\n");
+    // Two of them have the same dictionaries.
+    let folders = [place.books(), place.books().join("sub")];
+    let library = Library::open(&place.data()).unwrap();
+    library.scan(&folders, &|_| {}).unwrap();
+    let ids: Vec<String> = library.list().into_iter().map(|info| info.id).collect();
+    library.set_enabled(&ids[0], false).unwrap();
+    library.set_order(&[&ids[1]]).unwrap();
+    let away = place.folder.path().join("away");
+    let take_out = || fs::rename(place.books(), &away).unwrap();
+    let put_in = || fs::rename(&away, place.books()).unwrap();
+    let is_as_before = || {
+        assert_eq!(names(&library), ["B", "A"]);
+        assert!(!library.list()[1].enabled);
+        assert_eq!(short(library.search("كتب")), expected(&[("b", true)]));
+    };
+
+    take_out();
+    let found = short(library.search("كتب"));
+    assert!(found[0].0.contains("has changed or is missing"));
+    put_in();
+    is_as_before();
+
+    take_out();
+    let is_lost = |error: &str| {
+        library.scan(&folders, &|_| {}).unwrap();
+        let list = library.list();
+        assert_eq!(list.len(), 2);
+        for info in list {
+            assert!(info.error.as_ref().unwrap().contains(error), "{info:?}");
+        }
+    };
+    is_lost("is missing");
+    is_lost("is missing");
+    // On some systems the place of the disk stays.
+    fs::create_dir(place.books()).unwrap();
+    is_lost("is empty");
+    fs::remove_dir(place.books()).unwrap();
+    put_in();
+    library.scan(&folders, &|_| {}).unwrap();
+    is_as_before();
+}
+
+#[test]
+fn a_dictionary_keeps_its_id_when_another_has_the_same_name() {
+    let place = Place::new();
+    for folder in ["one", "two"] {
+        place.dsl(&format!("{folder}/a.dsl"), folder, "كتب\n\ta\n");
+    }
+    let [one, two] = ["one", "two"].map(|folder| place.books().join(folder));
+    let library = Library::open(&place.data()).unwrap();
+    library.scan(&[one.clone(), two.clone()], &|_| {}).unwrap();
+    let id = library.list()[0].id.clone();
+    library.set_enabled(&id, false).unwrap();
+    library.scan(&[two.clone(), one], &|_| {}).unwrap();
+    assert_eq!(names(&library), ["one", "two"]);
+    assert_eq!(library.list()[0].id, id);
+    library.scan(&[two], &|_| {}).unwrap();
+    assert_eq!(names(&library), ["two"]);
+    assert!(library.list()[0].enabled);
+}
+
+#[test]
+fn deleted_dictionaries_are_not_found() {
+    let place = Place::new();
+    place.dsl("a.dsl", "A", "كتب\n\ta\n");
+    place.dsl(".Trash-1000/files/b.dsl", "B", "كتب\n\tb\n");
+    place.dsl("$RECYCLE.BIN/c.dsl", "C", "كتب\n\tc\n");
+    assert_eq!(names(&place.library()), ["A"]);
+}
+
+/// Without the sets of visited folders this would not end.
+#[cfg(unix)]
+#[test]
+fn links_between_folders_are_followed_once() {
+    use std::os::unix::fs::symlink;
+    let place = Place::new();
+    place.dsl("sub/a.dsl", "A", "كتب\n\ta\n");
+    for name in ["1", "2", "3", "4", "5", "6"] {
+        symlink(place.books(), place.books().join(name)).unwrap();
+        symlink(place.books(), place.books().join("sub").join(name)).unwrap();
+        symlink("/", place.books().join(format!("root{name}"))).unwrap();
+    }
+    let other = place.folder.path().join("other");
+    fs::create_dir(&other).unwrap();
+    fs::rename(place.books().join("sub"), other.join("sub")).unwrap();
+    symlink(&other, place.books().join("link")).unwrap();
+    assert_eq!(names(&place.library()), ["A"]);
+}
+
+/// Old archives have names in an old encoding. Other systems do not allow such names.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_is_no_text_does_not_stop_the_scan() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let place = Place::new();
+    place.dsl("a.dsl", "A", "كتب\n\ta\n");
+    let folder = place.books().join(OsStr::from_bytes(b"\xE3\xDA\xCC\xE3"));
+    fs::create_dir(&folder).unwrap();
+    fs::copy(place.books().join("a.dsl"), folder.join("b.dsl")).unwrap();
+    let library = place.library();
+    assert_eq!(names(&library), ["A", "b.dsl"]);
+    let error = library.list()[1].error.clone().unwrap();
+    assert!(error.contains("Rename"), "{error}");
+    assert_eq!(
+        names(&Library::open(&place.data()).unwrap()),
+        ["A", "b.dsl"]
+    );
+}
+
+#[test]
 fn files_of_a_dictionary_are_found() {
     let place = Place::new();
     place.dsl("a.dsl", "A", "كتب\n\t[s]a b.mp3[/s] [s]c.png[/s]\n");

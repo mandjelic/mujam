@@ -13,6 +13,12 @@ use std::path::{Path, PathBuf};
 
 use flate2::read::{DeflateDecoder, MultiGzDecoder};
 
+/// More than this is not unpacked into memory. A small file can hold so much of the same letter that the
+/// whole program would end.
+pub const MAX_UNPACKED: u64 = 1 << 30;
+/// An article or a file of a dictionary may not be longer than this.
+pub const MAX_PIECE: u64 = 1 << 28;
+
 /// The articles of a dictionary.
 pub struct Data {
     path: PathBuf,
@@ -63,6 +69,7 @@ impl Data {
     /// The bytes that begin at this place of the unpacked file.
     pub fn read(&self, start: u64, length: usize) -> Result<Vec<u8>, String> {
         let bytes = match &self.kind {
+            _ if length as u64 > MAX_PIECE => Err(too_long()),
             Kind::Plain { length: whole } => {
                 let end = start.checked_add(length as u64);
                 if end.is_some_and(|end| end <= *whole) {
@@ -121,6 +128,20 @@ fn outside() -> io::Error {
     )
 }
 
+fn too_long() -> io::Error {
+    io::Error::new(io::ErrorKind::FileTooLarge, "it is too long")
+}
+
+/// Reads to the end, which must not be further than `limit` bytes away.
+pub fn read_up_to(limit: u64, file: impl Read) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(too_long());
+    }
+    Ok(bytes)
+}
+
 /// A piece of a file as it is.
 pub fn read_range(path: &Path, start: u64, length: usize) -> io::Result<Vec<u8>> {
     let mut file = File::open(path)?;
@@ -140,9 +161,7 @@ pub fn read_all(path: &Path) -> io::Result<Vec<u8>> {
     if !bytes.starts_with(&[0x1F, 0x8B]) {
         return Ok(bytes);
     }
-    let mut unpacked = Vec::new();
-    MultiGzDecoder::new(&bytes[..]).read_to_end(&mut unpacked)?;
-    Ok(unpacked)
+    read_up_to(MAX_UNPACKED, MultiGzDecoder::new(&bytes[..]))
 }
 
 impl Chunks {
@@ -316,6 +335,12 @@ pub(crate) mod tests {
                 assert!(data.read(start, length).is_err(), "{start} {length}");
             }
         }
+    }
+
+    #[test]
+    fn what_is_too_long_is_an_error() {
+        assert_eq!(read_up_to(3, &b"abc"[..]).unwrap(), b"abc");
+        assert!(read_up_to(2, &b"abc"[..]).is_err());
     }
 
     #[test]
