@@ -24,3 +24,8 @@ roots.tsv
 *.colpkg
 /dist/
 __pycache__/
+
+# What packaging/ makes.
+/packaging/arch/*
+!/packaging/arch/PKGBUILD
+/window-*.png
