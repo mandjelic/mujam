@@ -2,6 +2,7 @@
 
 import { ask, find, make, sentence as asSentence, show } from './backend.js';
 import { selectedText, showEntries } from './entries.js';
+import { markPast, openPastWith, remember } from './history.js';
 import { closeSuggestions, suggestFor } from './suggestions.js';
 
 /**
@@ -9,7 +10,9 @@ import { closeSuggestions, suggestFor } from './suggestions.js';
  * sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
  */
 let view = {};
+/** The views to which Back and Forward lead. */
 let before = [];
+let after = [];
 let sources = [];
 let openPage;
 /** Counts the lookups, so that a slow answer does not replace a newer one. */
@@ -49,16 +52,30 @@ find('start-button').addEventListener('click', () => openPage('dictionaries'));
 /** Draws the page again, after the dictionaries or the colours have changed. */
 export async function refresh() {
   const mine = turn;
+  allowMoving();
   await showStart();
   if (opening || (!view.sentence && view.text == null)) return;
   const sentence = view.sentence && await ask('read_sentence', { text: view.sentence.text });
   if (opening || mine !== turn) return;
   view.sentence = sentence;
-  await draw();
+  await draw({ isSame: true });
+}
+
+function allowMoving() {
+  find('back').disabled = !before.length;
+  find('forward').disabled = !after.length;
+}
+
+/** Makes this the view. The one before it stays within reach of Back. */
+function setView(next) {
+  if (hasWord() || view.sentence) before.push(view);
+  after = [];
+  view = next;
 }
 
 /** Opens a text as the sentence. A single word is looked up at once. */
 export async function openSentence(text) {
+  if (find('look-up').hidden) openPage('look-up');
   const mine = ++turn;
   opening += 1;
   closeSuggestions();
@@ -71,12 +88,11 @@ export async function openSentence(text) {
     if (!sentence.text) return;
     field.value = sentence.text;
     const places = sentence.pieces.flatMap((piece, place) => piece.is_word ? [place] : []);
-    before = [];
     // A text without an Arabic word can still be a headword, in an English dictionary of Arabic.
-    view = places.length
+    setView(places.length
       ? { sentence, place: places.length === 1 ? places[0] : null }
-      : { text: sentence.text };
-    await draw();
+      : { text: sentence.text });
+    await draw({ isNew: true });
     field.select();
   } catch (error) {
     // Without the database the page says already what to do.
@@ -87,9 +103,8 @@ export async function openSentence(text) {
 }
 
 function go(change) {
-  before.push(view);
-  view = { ...view, text: undefined, reading: undefined, root: undefined, ...change };
-  return draw();
+  setView({ ...view, text: undefined, reading: undefined, root: undefined, ...change });
+  return draw({ isNew: true });
 }
 
 /**
@@ -104,11 +119,39 @@ async function lookUp(text) {
   await go(belongs ? { reading: view.reading, root: text } : { place: null, text });
 }
 
-function back() {
-  if (!before.length) return;
-  view = before.pop();
+/** Goes to the last view of one list and puts the present one on the other. */
+function move(from, to) {
+  if (find('look-up').hidden) {
+    openPage('look-up');
+    return;
+  }
+  if (!from.length) return;
+  to.push(view);
+  view = from.pop();
+  field.value = view.sentence?.text ?? view.text;
   draw();
 }
+const back = () => move(before, after);
+const forward = () => move(after, before);
+
+/** Opens a word of the history, in the sentence where it was. */
+async function openPast({ sentence: text, place, text: word, reading }) {
+  if (find('look-up').hidden) openPage('look-up');
+  const mine = ++turn;
+  opening += 1;
+  try {
+    const sentence = text && await ask('read_sentence', { text });
+    if (mine !== turn) return;
+    setView({ sentence: sentence || undefined, place, text: word ?? undefined, reading: reading ?? undefined });
+    field.value = text || word;
+    await draw();
+  } catch (error) {
+    if (await showStart() && mine === turn) show('problem', asSentence(error));
+  } finally {
+    opening -= 1;
+  }
+}
+openPastWith(openPast);
 
 function drawSentence() {
   find('panel').hidden = !view.sentence;
@@ -158,10 +201,12 @@ function drawWord(word, hasEntries) {
   ] : []));
 }
 
-async function draw() {
+/** Draws the view. `isNew` puts its word into the history, and `isSame` stays where the reader is on the page. */
+async function draw({ isNew = false, isSame = false } = {}) {
   const mine = ++turn;
   drawSentence();
-  find('back').hidden = !before.length;
+  allowMoving();
+  if (!isSame) find('pages').scrollTop = 0;
   isDrawn = false;
   find('save').disabled = true;
   if (!isSaving) find('saved').replaceChildren();
@@ -170,6 +215,7 @@ async function draw() {
     find('word').hidden = true;
     find('entries').replaceChildren();
     sources = [];
+    markPast('');
     return;
   }
   try {
@@ -184,6 +230,13 @@ async function draw() {
     const names = new Map(list.dictionaries.map(one => [one.id, one.name]));
     drawWord(found.word, found.entries.length > 0);
     find('word').hidden = false;
+    // The entries of a root belong to a word that is in the history already.
+    if (isNew && !view.root && (found.word || found.entries.length)) {
+      const { sentence, place, text, reading } = view;
+      remember({ label: shownWord, sentence: sentence?.text, place, text, reading });
+    } else {
+      markPast(shownWord);
+    }
     // A phrase or a word of another language makes no card of its own.
     canSave = Boolean(found.word);
     sources = showEntries(find('entries'), found.entries, { names, style: list.style }, {
@@ -228,7 +281,7 @@ async function save(source) {
     const what = selected ? 'the selected text' : source ? source.name : 'no definition';
     const open = make('button', {
       type: 'button',
-      class: 'button button-quiet control',
+      class: 'button button-quiet',
       onclick: () => ask('show_card', { note }).catch(error => status.replaceChildren(asSentence(error))),
     }, 'Show in Anki');
     answer = [`Saved with ${what}.`, ' ', open];
@@ -247,11 +300,21 @@ find('ask').addEventListener('submit', event => {
   event.preventDefault();
   openSentence(field.value);
 });
-// A line break in the field would be of no use, because a sentence is one line.
+// The field has one line. Pasted text can have more.
+field.addEventListener('input', () => {
+  if (!/[\r\n]/.test(field.value)) return;
+  const place = field.selectionStart;
+  field.value = field.value.replace(/[\r\n]/g, ' ');
+  field.setSelectionRange(place, place);
+});
 field.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented) {
     event.preventDefault();
     openSentence(field.value);
+  } else if (event.key === 'PageDown' || event.key === 'PageUp') {
+    event.preventDefault();
+    const pages = find('pages');
+    pages.scrollBy(0, (event.key === 'PageDown' ? 0.9 : -0.9) * pages.clientHeight);
   }
 });
 suggestFor(field, openSentence);
@@ -260,11 +323,11 @@ find('save').addEventListener('mousedown', event => event.preventDefault());
 find('save').addEventListener('click', () => save(favourite()));
 find('save-plain').addEventListener('click', () => save(null));
 find('back').addEventListener('click', back);
+find('forward').addEventListener('click', forward);
 
 function shortcuts(event) {
-  if (find('look-up').hidden) return;
   const withControl = event.ctrlKey && !event.altKey && !event.shiftKey;
-  if (withControl && event.code === 'KeyS') {
+  if (withControl && event.code === 'KeyS' && !find('look-up').hidden) {
     event.preventDefault();
     save(favourite());
   } else if (withControl && event.code === 'KeyL') {
@@ -274,7 +337,13 @@ function shortcuts(event) {
   } else if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault();
     back();
+  } else if (event.altKey && event.key === 'ArrowRight') {
+    event.preventDefault();
+    forward();
   }
 }
 document.addEventListener('keydown', shortcuts);
-document.addEventListener('mouseup', event => { if (event.button === 3) back(); });
+document.addEventListener('mouseup', event => {
+  if (event.button === 3) back();
+  else if (event.button === 4) forward();
+});

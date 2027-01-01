@@ -70,6 +70,9 @@ fn run(sentence: Option<String>) -> Result<(), String> {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .setup(|app| {
+            // `status` tells the reader about a file with an error.
+            let settings = app.state::<State>().settings().unwrap_or_default();
+            app.set_theme(settings.window.theme.fixed());
             commands::scan_at_start(app.handle().clone());
             Ok(())
         })
@@ -99,6 +102,7 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::download_database,
             commands::settings,
             commands::save_settings,
+            commands::set_theme,
             commands::set_include_root,
             commands::prepare_anki,
             commands::save_card,

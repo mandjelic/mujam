@@ -1,4 +1,4 @@
-// Anki and the subtitles of mpv.
+// The colours of the window, Anki and the subtitles of mpv.
 
 import { ask, busy, find, make, sentence, show } from './backend.js';
 
@@ -8,8 +8,8 @@ const FIELDS = {
 };
 let current;
 
-const input = (key, label) => make('label', { class: 'control', for: `anki-${key}` }, label,
-  make('input', { id: `anki-${key}`, class: 'input body', autocomplete: 'off', spellcheck: 'false', dir: 'auto' }));
+const input = (key, label) => make('label', { for: `anki-${key}` }, label,
+  make('input', { id: `anki-${key}`, class: 'input', autocomplete: 'off', spellcheck: 'false', dir: 'auto' }));
 find('anki-main').append(...Object.entries(MAIN).map(([key, label]) => input(key, label)));
 find('anki-fields').append(...Object.entries(FIELDS).map(([key, label]) => input(key, label)));
 find('anki-connect_port').type = 'number';
@@ -29,8 +29,18 @@ export async function openSettings() {
     find(`anki-${key}`).value = Array.isArray(value) ? value.join(' ') : value;
   }
   find('allow_duplicate').checked = current.anki.allow_duplicate;
+  find('theme').value = current.window.theme;
   await checkVideo();
 }
+
+find('theme').addEventListener('change', async event => {
+  show('theme-problem', '');
+  try {
+    await ask('set_theme', { theme: event.target.value });
+  } catch (error) {
+    show('theme-problem', sentence(error));
+  }
+});
 
 async function saveSettings() {
   const anki = { ...current.anki, allow_duplicate: find('allow_duplicate').checked };

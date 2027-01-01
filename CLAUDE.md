@@ -45,6 +45,9 @@ To see what real dictionaries give for a word, with a data folder that has `morp
   scripts. WebKitGTK passes no clicks on without `allow-scripts` in the sandbox, so the policy is what stops scripts: keep it.
 - A file of a dictionary has the address `mujam://res/ID/PATH`, and a sound `mujam://sound/ID/PATH`. `resources.rs` turns
   them into what the web view can load, which differs on Windows.
+- All colours of the window are in `theme.css`, each with a light and a dark value. `set_theme` of Tauri chooses between
+  them, or lets them follow the system. `colours.js` fits the colours of a dictionary to the dark theme.
+- The history and the state of its panel are in the `localStorage` of the web view.
 - Texts from outside go into the page with `textContent` or `make` of `backend.js`, never as HTML.
 - One window runs at a time. A second start hands its sentence over. mpv stops the programs it has started when it ends, so
   its profile uses `--detach`.

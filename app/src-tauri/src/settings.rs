@@ -14,9 +14,38 @@ pub const FILE_NAME: &str = "config.toml";
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
+    pub window: Window,
     pub lookup: Lookup,
     pub anki: anki::Settings,
     pub video: Video,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Window {
+    pub theme: Theme,
+}
+
+/// The colours of the window.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// Light or dark, as the system has it at the moment.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// What the window library is told. `None` lets it follow the system.
+    pub fn fixed(self) -> Option<tauri::Theme> {
+        match self {
+            Theme::System => None,
+            Theme::Light => Some(tauri::Theme::Light),
+            Theme::Dark => Some(tauri::Theme::Dark),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -77,6 +106,7 @@ mod tests {
         let file = folder.path().join("new/config.toml");
         assert_eq!(Settings::read(&file), Ok(Settings::default()));
         let mut settings = Settings::default();
+        settings.window.theme = Theme::Dark;
         settings.anki.deck = "لغتي \"1\"".into();
         settings.video.mpv = Some("/opt/mpv".into());
         settings.write(&file).unwrap();

@@ -1,6 +1,7 @@
 // The entries of the dictionaries. Each dictionary has a frame of its own, so its styles reach nothing else.
 
 import { make } from './backend.js';
+import { fitToDark } from './colours.js';
 
 /** The content policy of a frame. The page has one as well, and both apply. No script of a dictionary runs. */
 const POLICY = "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
@@ -25,6 +26,13 @@ export async function play(address) {
   await player.play();
 }
 
+/** Waits for the stylesheets of a page. WebKitGTK can say that a frame has loaded before they are there. */
+const styled = page => Promise.all(Array.from(page.querySelectorAll('link[rel~="stylesheet"]'), link =>
+  link.sheet || new Promise(done => {
+    link.addEventListener('load', done, { once: true });
+    link.addEventListener('error', done, { once: true });
+  })));
+
 /**
  * Shows entries in a frame.
  * `on.lookUp(text)` is called for a link or a double click, `on.problem(error)` when a sound fails, and
@@ -32,13 +40,14 @@ export async function play(address) {
  */
 function frameOf(entries, title, style, on) {
   const frame = make('iframe', { title, sandbox: 'allow-same-origin allow-scripts' });
-  const onDark = document.documentElement.dataset.theme === 'dark' ? ' class="on-dark-page"' : '';
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
   const articles = entries.map(entry => `<article>${entry.html}</article>`).join('\n');
-  frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
+  frame.srcdoc = `<!DOCTYPE html><html${isDark ? ' class="dark"' : ''}><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
-<style>${style}</style><link rel="stylesheet" href="entry.css"></head><body${onDark}>${articles}</body></html>`;
+<style>${style}</style><link rel="stylesheet" href="entry.css"></head><body>${articles}</body></html>`;
   frame.addEventListener('load', () => {
     const inside = frame.contentDocument;
+    if (isDark) styled(inside).then(() => fitToDark(inside.body));
     const fit = () => { frame.style.height = `${Math.ceil(inside.body.getBoundingClientRect().height)}px`; };
     new ResizeObserver(fit).observe(inside.body);
     fit();
@@ -107,10 +116,10 @@ export function showEntries(parent, entries, { names, style }, on) {
     const isProblem = best.every(entry => !entry.headword);
     if (!isProblem) shown.push(source);
     const save = make('button', {
-      type: 'button', class: 'button button-quiet control', hidden: isProblem, onclick: () => on.save(source),
+      type: 'button', class: 'button button-quiet', hidden: isProblem, onclick: () => on.save(source),
     }, 'Save with this entry');
     const section = make('section', { class: 'dictionary', 'aria-label': name },
-      make('header', {}, make('h2', { class: 'control' }, name), save), frame);
+      make('header', {}, make('h2', {}, name), save), frame);
     if (others.length) {
       const more = make('details', {}, make('summary', { class: 'caption' }, 'Other meanings'));
       more.addEventListener('toggle', () => more.append(frameOf(others, `${name}, other meanings`, style, on)), { once: true });
