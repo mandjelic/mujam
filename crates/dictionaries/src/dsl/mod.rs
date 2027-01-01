@@ -23,7 +23,7 @@ use encoding_rs::{Encoding, WINDOWS_1250, WINDOWS_1251, WINDOWS_1252};
 use crate::data::Data;
 use crate::encoding::{decode, lines, sniff};
 use crate::files::Files;
-use crate::reader::{beside, Article, Place, Reader};
+use crate::reader::{beside, Article, Each, Place, Reader};
 
 /// How much of the file is read to find its name and its encoding.
 const START: usize = 1 << 16;
@@ -33,6 +33,12 @@ const MAX_LETTERS: usize = 1000;
 
 /// How many forms a headword with optional parts can have. Every part doubles their number.
 const MAX_FORMS: usize = 64;
+
+/// The meaning of an abbreviation is cut off behind this. It is written wherever the abbreviation stands.
+const MAX_MEANING: usize = 1000;
+
+/// A dictionary with more abbreviations is used without the rest. Real ones have some hundred.
+const MAX_ABBREVIATIONS: usize = 1 << 16;
 
 pub struct Dsl {
     data: Data,
@@ -92,10 +98,11 @@ impl Reader for Dsl {
         self.name.clone()
     }
 
-    fn headwords(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+    fn headwords(&self, each: &mut Each) -> Result<(), String> {
         let bytes = self.data.all()?;
         for card in cards(&bytes, self.start, self.encoding) {
-            let length = (card.end - card.start) as u32;
+            // A length that does not fit is too long in any case, and `article` says so.
+            let length = u32::try_from(card.end - card.start).unwrap_or(u32::MAX);
             let place = Place {
                 start: card.start as u64,
                 length,
@@ -104,7 +111,7 @@ impl Reader for Dsl {
             let main = main.and_then(|forms| forms.into_iter().next());
             for headword in &card.headwords {
                 for form in forms(headword, main.as_deref().unwrap_or_default()) {
-                    each(&form, place);
+                    each(&form, place)?;
                 }
             }
         }
@@ -114,7 +121,7 @@ impl Reader for Dsl {
     fn article(&self, place: Place, headword: &str) -> Result<Article, String> {
         let bytes = self.data.read(place.start, place.length as usize)?;
         let text = decode(&bytes, self.encoding);
-        let html = markup::card(&text, headword, self.abbreviations());
+        let html = markup::card(&text, headword, self.abbreviations())?;
         Ok(Article::Html(html))
     }
 
@@ -157,13 +164,16 @@ fn read_abbreviations(file: &Path) -> Result<HashMap<String, String>, String> {
     let mut abbreviations = HashMap::new();
     for card in cards(&bytes, dictionary.start, dictionary.encoding) {
         let text = decode(&bytes[card.start..card.end], dictionary.encoding);
-        let meaning = markup::plain(&text);
+        let meaning: String = markup::plain(&text).chars().take(MAX_MEANING).collect();
         // Some editions have forgotten to fill them in.
         if meaning.is_empty() || meaning == "ADD DESCRIPTION" {
             continue;
         }
         for headword in card.headwords.iter().flat_map(|head| forms(head, "")) {
             abbreviations.insert(headword, meaning.clone());
+        }
+        if abbreviations.len() >= MAX_ABBREVIATIONS {
+            break;
         }
     }
     Ok(abbreviations)

@@ -21,6 +21,8 @@ pub struct State {
     arrived: Mutex<Option<String>>,
     /// Held while the list of folders is changed and read.
     folders: Mutex<()>,
+    /// Held while the settings are read, changed and written.
+    changing_settings: Mutex<()>,
 }
 
 // A panic in another command leaves these values as they were before or after a change, because each of
@@ -39,6 +41,7 @@ impl State {
             library: Library::open(&data_dir)?,
             arrived: Mutex::new(sentence),
             folders: Mutex::new(()),
+            changing_settings: Mutex::new(()),
             data_dir,
         };
         // A missing or damaged database is no reason not to open the window. It is asked for there.
@@ -68,8 +71,10 @@ impl State {
         Settings::read(&self.settings_file)
     }
 
-    /// Changes a part of the settings. A file with an error is not written over.
+    /// Changes a part of the settings. A file with an error is not written over. Two changes at the same time
+    /// come one after the other, so that neither is lost.
     pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let _changing = lock(&self.changing_settings);
         let mut settings = self.settings()?;
         change(&mut settings);
         settings.write(&self.settings_file)

@@ -558,6 +558,8 @@ impl Search {
                         self.folder(&path, depth - 1);
                     }
                 }
+                // Anything else is a pipe or a device, and opening one can wait for ever.
+                Ok(file) if !file.is_file() => {}
                 Ok(_) => {
                     let format = Format::of(&path);
                     self.found.extend(format.map(|format| (path, format)));

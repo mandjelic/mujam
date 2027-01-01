@@ -157,9 +157,10 @@ impl Target {
 }
 
 /// A clicked word of the sentence, with the entries for one of its readings.
-#[tauri::command(async)]
-pub fn look_up_word(state: App, target: Target) -> Result<Found, String> {
-    guarded(|| {
+#[tauri::command]
+pub async fn look_up_word(app: AppHandle, target: Target) -> Result<Found, String> {
+    waiting(move || {
+        let state = app.state::<State>();
         target.with_word(&state, |word, _| {
             let library = &state.library;
             let found = match view::active(word, target.reading) {
@@ -172,13 +173,15 @@ pub fn look_up_word(state: App, target: Target) -> Result<Found, String> {
             })
         })
     })
+    .await
 }
 
 /// A text as it is: a root, a word that was clicked in an entry, or one in another language.
-#[tauri::command(async)]
-pub fn search(state: App, text: &str) -> Result<Found, String> {
-    guarded(|| {
-        let text = view::one_line(text);
+#[tauri::command]
+pub async fn search(app: AppHandle, text: String) -> Result<Found, String> {
+    waiting(move || {
+        let state = app.state::<State>();
+        let text = view::one_line(&text);
         let library = &state.library;
         let mut found = library.search(&text);
         let word = match (state.morph(), view::only_word(&text)) {
@@ -197,6 +200,7 @@ pub fn search(state: App, text: &str) -> Result<Found, String> {
             entries: entries(found),
         })
     })
+    .await
 }
 
 /// Whether a text is only another spelling of a word: its dictionary form or its root.

@@ -11,10 +11,24 @@ use std::collections::HashMap;
 use arabic::text::html_escape;
 
 use super::{letters, Comments, Letter};
+use crate::data::MAX_HTML;
 use crate::reader::encoded;
 
+/// A tag is not longer than this. A bracket without an end is a letter, and nobody looks for its end in
+/// the whole rest of the line.
+const MAX_TAG: usize = 200;
+
+/// More tags than this are not open at the same time. All of them are written again for every line.
+const MAX_OPEN: usize = 50;
+
 /// The HTML of a card: the headword under which it was found, and its lines.
-pub fn card(text: &str, headword: &str, abbreviations: &HashMap<String, String>) -> String {
+///
+/// It is an error when they become too long.
+pub fn card(
+    text: &str,
+    headword: &str,
+    abbreviations: &HashMap<String, String>,
+) -> Result<String, String> {
     let heading = html_escape(headword);
     let mut writer = Writer {
         headword,
@@ -43,8 +57,11 @@ pub fn card(text: &str, headword: &str, abbreviations: &HashMap<String, String>)
                 writer.end_line();
             }
         }
+        if writer.is_too_long() {
+            return Err("an article is too long".to_string());
+        }
     }
-    writer.html
+    Ok(writer.html)
 }
 
 /// The text of a card without its headwords and without tags.
@@ -100,10 +117,14 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    fn is_too_long(&self) -> bool {
+        self.html.len() + self.line.len() > MAX_HTML
+    }
+
     fn write(&mut self, line: &str) {
         let letters = letters(line);
         let mut at = 0;
-        while let Some(&letter) = letters.get(at) {
+        while let Some(&letter) = letters.get(at).filter(|_| !self.is_too_long()) {
             if let Some((tag, behind)) = tag_at(&letters, at) {
                 at = self.tag(&tag, &letters, behind);
             } else if letters[at..].starts_with(&[('<', false), ('<', false)]) {
@@ -152,7 +173,8 @@ impl Writer<'_> {
                 self.margin = name[1..].parse().unwrap_or(0);
             }
             _ => {
-                if let Some(open) = opened(name, rest) {
+                let open = opened(name, rest).filter(|_| self.open.len() < MAX_OPEN);
+                if let Some(open) = open {
                     self.line.push_str(&open.start);
                     self.open.push(open);
                 }
@@ -306,6 +328,7 @@ fn tag_at(letters: &[Letter], at: usize) -> Option<(String, usize)> {
     }
     let length = letters[at..]
         .iter()
+        .take(MAX_TAG)
         .position(|&letter| letter == (']', false))?;
     let tag = plain_letters(&letters[at + 1..at + length]);
     let name = tag.split([' ', '\t']).next().unwrap_or_default();
@@ -372,7 +395,7 @@ mod tests {
     /// The HTML of these lines behind the heading.
     fn html(lines: &str) -> String {
         let abbreviations = HashMap::from([("n".to_string(), "noun \"ism\"".to_string())]);
-        let html = card(&format!("word\n{lines}"), "word", &abbreviations);
+        let html = card(&format!("word\n{lines}"), "word", &abbreviations).unwrap();
         let heading = "<h3 class=\"headword\" dir=\"auto\">word</h3>";
         html.strip_prefix(heading).unwrap().to_string()
     }
@@ -422,6 +445,17 @@ mod tests {
             let found = found.and_then(|html| html.strip_suffix("</div>"));
             assert_eq!(found.map(str::trim_end), Some(expected), "{line}");
         }
+    }
+
+    #[test]
+    fn a_short_article_does_not_become_endless() {
+        // Each of these would take minutes or gigabytes if the work grew with the square of the length.
+        assert!(html(&format!("\t{}", "[".repeat(200_000))).contains("[["));
+        let tags = format!("\t{}{}", "[b]".repeat(1000), "a[br]".repeat(1000));
+        assert_eq!(html(&tags).matches("<b>").count(), 1000 * MAX_OPEN);
+        let long = "ك".repeat(1000);
+        let text = format!("{long}\n\t{}", "~".repeat(MAX_HTML / 1000));
+        assert!(card(&text, &long, &HashMap::new()).is_err());
     }
 
     #[test]

@@ -19,6 +19,10 @@ pub const MAX_UNPACKED: u64 = 1 << 30;
 /// An article or a file of a dictionary may not be longer than this.
 pub const MAX_PIECE: u64 = 1 << 28;
 
+/// The HTML of the articles of one headword may not be longer than this. A short article can become long when
+/// its markup stands for more than itself, and the window could not show so much anyway.
+pub const MAX_HTML: usize = 1 << 26;
+
 /// The articles of a dictionary.
 pub struct Data {
     path: PathBuf,
@@ -157,7 +161,7 @@ pub fn read_range(path: &Path, start: u64, length: usize) -> io::Result<Vec<u8>>
 
 /// A whole file, unpacked when it is compressed with gzip.
 pub fn read_all(path: &Path) -> io::Result<Vec<u8>> {
-    let bytes = std::fs::read(path)?;
+    let bytes = read_up_to(MAX_UNPACKED, File::open(path)?)?;
     if !bytes.starts_with(&[0x1F, 0x8B]) {
         return Ok(bytes);
     }

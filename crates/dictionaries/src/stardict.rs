@@ -11,8 +11,11 @@ use std::path::{Path, PathBuf};
 
 use arabic::text::html_escape;
 
-use crate::data::{cannot_read, read_all, Data};
-use crate::reader::{encoded, file_in, sibling, Article, Place, Reader};
+use crate::data::{cannot_read, read_all, read_up_to, Data};
+use crate::reader::{encoded, file_in, sibling, Article, Each, Place, Reader};
+
+/// The file that describes the dictionary may not be longer than this. Real ones have some kilobytes.
+const MAX_IFO: u64 = 1 << 24;
 
 pub struct StarDict {
     ifo: PathBuf,
@@ -26,7 +29,8 @@ pub struct StarDict {
 
 impl StarDict {
     pub fn open(ifo: &Path) -> Result<StarDict, String> {
-        let text = fs::read(ifo).map_err(|error| cannot_read(ifo, &error))?;
+        let text = fs::File::open(ifo).and_then(|file| read_up_to(MAX_IFO, file));
+        let text = text.map_err(|error| cannot_read(ifo, &error))?;
         let text = String::from_utf8_lossy(&text);
         let text = text.trim_start_matches('\u{FEFF}');
         if !text.starts_with("StarDict's dict ifo file") {
@@ -96,7 +100,7 @@ impl Reader for StarDict {
         self.name.clone()
     }
 
-    fn headwords(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+    fn headwords(&self, each: &mut Each) -> Result<(), String> {
         let index = self.read(&[".idx", ".idx.gz", ".idx.dz"])?;
         let index = index.ok_or_else(|| self.damaged())?;
         let mut rest = index.as_slice();
@@ -104,7 +108,7 @@ impl Reader for StarDict {
         while !rest.is_empty() {
             let entry = self.entry(&mut rest);
             let (word, place) = entry.ok_or_else(|| self.damaged())?;
-            each(&String::from_utf8_lossy(word), place);
+            each(&String::from_utf8_lossy(word), place)?;
             places.push(place);
         }
         let synonyms = self
@@ -116,7 +120,7 @@ impl Reader for StarDict {
             let article = number(&mut rest, 4).ok_or_else(|| self.damaged())?;
             // Some tools have written numbers that no article has.
             if let Some(&place) = places.get(article as usize) {
-                each(&String::from_utf8_lossy(word), place);
+                each(&String::from_utf8_lossy(word), place)?;
             }
         }
         Ok(())
@@ -296,6 +300,7 @@ mod tests {
             let heading = format!("<h3 class=\"headword\" dir=\"auto\">{word}</h3>");
             let html = html.strip_prefix(&heading).unwrap();
             found.push((word.to_string(), html.to_string()));
+            Ok(())
         });
         result.unwrap();
         found
@@ -359,7 +364,7 @@ mod tests {
             let path = folder.path().join(file);
             let content = fs::read(&path).unwrap();
             fs::write(&path, &content[..length]).unwrap();
-            let error = dictionary.headwords(&mut |_, _| {}).unwrap_err();
+            let error = dictionary.headwords(&mut |_, _| Ok(())).unwrap_err();
             assert!(error.ends_with("a.b.ifo is damaged"), "{error}");
         }
     }

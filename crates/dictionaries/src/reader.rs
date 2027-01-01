@@ -7,6 +7,11 @@ use std::path::{Path, PathBuf};
 
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
+use crate::data::{read_up_to, MAX_PIECE};
+
+/// Takes what a dictionary has under a name. An error from it ends the reading.
+pub type Each<'a> = dyn FnMut(&str, Place) -> Result<(), String> + 'a;
+
 /// Where an article is. What the two numbers mean is up to the format: most count the bytes of the
 /// unpacked articles.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -33,13 +38,13 @@ pub trait Reader: Send + Sync {
 
     /// Gives every headword with the place of its article, in any order. A headword with several articles
     /// comes several times. This reads the whole dictionary, so only the index asks.
-    fn headwords(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String>;
+    fn headwords(&self, each: &mut Each) -> Result<(), String>;
 
     /// The article at a place, for the headword under which it was found.
     fn article(&self, place: Place, headword: &str) -> Result<Article, String>;
 
     /// Gives every file inside the dictionary with its place, for the index.
-    fn files(&self, _each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+    fn files(&self, _each: &mut Each) -> Result<(), String> {
         Ok(())
     }
 
@@ -59,7 +64,11 @@ pub fn file_in(folder: &Path, name: &str) -> Option<Vec<u8>> {
     for part in parts(name)? {
         path.push(part);
     }
-    fs::read(path).ok()
+    // Opening a pipe would wait for ever.
+    if !path.is_file() {
+        return None;
+    }
+    read_up_to(MAX_PIECE, fs::File::open(path).ok()?).ok()
 }
 
 /// The folders and the name in a path that a dictionary has written, `None` when it is not a plain path
@@ -69,7 +78,9 @@ pub fn parts(name: &str) -> Option<Vec<&str>> {
     let parts: Vec<&str> = parts
         .filter(|part| !part.is_empty() && *part != ".")
         .collect();
-    let is_plain = |part: &&str| *part != ".." && !part.contains([':', '\0']);
+    // Windows leaves out dots and spaces at the end of a name, so `.. ` is `..` there.
+    let is_plain =
+        |part: &&str| !part.trim_matches(['.', ' ']).is_empty() && !part.contains([':', '\0']);
     (!parts.is_empty() && parts.iter().all(is_plain)).then_some(parts)
 }
 
@@ -126,7 +137,17 @@ mod tests {
     fn a_name_cannot_lead_out_of_the_folder() {
         assert_eq!(parts("\\img\\a.png"), Some(vec!["img", "a.png"]));
         assert_eq!(parts("./a b/c"), Some(vec!["a b", "c"]));
-        for name in ["", "/", "../a", "a/../../b", "C:\\a", "a\\..\\..", "a\0"] {
+        for name in [
+            "",
+            "/",
+            "../a",
+            "a/../../b",
+            "C:\\a",
+            "a\\..\\..",
+            "a\0",
+            ".. /a",
+            "a/. ./b",
+        ] {
             assert_eq!(parts(name), None, "{name}");
         }
     }

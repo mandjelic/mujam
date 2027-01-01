@@ -86,7 +86,9 @@ fn run(sentence: Option<String>) -> Result<(), String> {
         })
         .register_asynchronous_uri_scheme_protocol("mujam", |context, request, responder| {
             let app = context.app_handle().clone();
-            std::thread::spawn(move || {
+            // Not a thread for each: an entry can have thousands of pictures. This has a largest number of
+            // threads, and the rest waits.
+            tauri::async_runtime::spawn_blocking(move || {
                 responder.respond(resources::answer(
                     &app.state::<State>(),
                     request.uri().path(),
