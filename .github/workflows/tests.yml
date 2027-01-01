@@ -12,6 +12,8 @@ jobs:
   # On Linux the window needs the development files of WebKitGTK. Windows has all it needs.
   tests:
     strategy:
+      # A failure on one system says nothing about the other.
+      fail-fast: false
       matrix:
         runner: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.runner }}

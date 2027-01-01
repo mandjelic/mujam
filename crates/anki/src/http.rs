@@ -263,11 +263,8 @@ mod tests {
 
     #[test]
     fn a_closed_anki_has_not_got_the_request() {
-        let port = {
-            let listener = TcpListener::bind(address(0)).unwrap();
-            listener.local_addr().unwrap().port()
-        };
-        let result = ask(port, "version", json!({}));
+        // Nobody listens there. A port that was free a moment ago can belong to the server of another test by now.
+        let result = ask(1, "version", json!({}));
         assert!(matches!(result, Err(Failure::NotSent(_))), "{result:?}");
     }
 }
