@@ -3,8 +3,8 @@
 //! Free dictionaries for readers who have none yet. They are not part of the program: each reader downloads
 //! them from the people who made them, with the program curl.
 //!
-//! In the data folder, `starter/ID` has a folder for each file of a set and `SOURCE.txt`, which names its makers and its
-//! licence. A set is there only when it is complete.
+//! In the data folder, `starter/ID` has a folder for each file of a set, `SOURCE.txt`, which names its makers and its
+//! licence, and `FILES.txt`, which lists the unpacked files. A set gets this folder only when it is complete.
 //!
 //! Only dictionaries with a licence that lets everybody copy them belong here. The address of a file must
 //! always lead to the same version, because the file is checked.
@@ -12,9 +12,10 @@
 use std::cell::Cell;
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{self, BufReader};
+use std::io::{self, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -132,8 +133,19 @@ pub struct Progress {
     pub total: u64,
 }
 
-/// How often the progress is told.
-const STEP: Duration = Duration::from_millis(200);
+/// The progress is told each time when so many bytes have come.
+const PART: u64 = 1 << 17;
+/// The seconds to wait before a download that has failed is tried again, from its start.
+const PAUSES: [u64; 2] = [1, 2];
+
+const CHANGED: &str = "the downloaded file is damaged or has changed. Try again";
+
+/// The list of the unpacked files: the size of each, a space and its path in the folder of the set.
+const LIST: &str = "FILES.txt";
+/// The name of a folder for a download begins with this.
+const WORK: &str = ".download-";
+/// Held during a download. Another one waits, and the same set is there then.
+static DOWNLOADING: Mutex<()> = Mutex::new(());
 
 pub fn find(id: &str) -> Option<&'static Set> {
     SETS.iter().find(|set| set.id == id)
@@ -144,7 +156,19 @@ pub fn folder(data: &Path, set: &Set) -> PathBuf {
     data.join("starter").join(set.id)
 }
 
-/// Puts a set into its folder, unless it is there already. After an error nothing is left of it.
+/// Whether all files of a set are there. Some can be lost after a power cut, or the reader has deleted them.
+pub fn is_there(data: &Path, set: &Set) -> bool {
+    let folder = folder(data, set);
+    let has = |line: &str| {
+        line.split_once(' ').is_some_and(|(size, path)| {
+            fs::metadata(folder.join(path)).is_ok_and(|file| file.len().to_string() == size)
+        })
+    };
+    fs::read_to_string(folder.join(LIST))
+        .is_ok_and(|list| !list.is_empty() && list.lines().all(has))
+}
+
+/// Puts a set into its folder, unless it is there already. After an error nothing is left of the download.
 pub fn install(data: &Path, set: &Set, progress: &dyn Fn(Progress)) -> Result<(), String> {
     let total = set.size();
     let before = Cell::new(0);
@@ -169,16 +193,19 @@ fn install_with(
     set: &Set,
     fetch: impl Fn(&Source, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
+    // The lock protects no value that a panic could leave half changed.
+    let _one_at_a_time = DOWNLOADING.lock().unwrap_or_else(PoisonError::into_inner);
     let target = folder(data, set);
-    if target.is_dir() {
+    let parent = target.parent().unwrap_or(data);
+    delete_old_downloads(parent);
+    if is_there(data, set) {
         return Ok(());
     }
     let cannot_write = |error: io::Error| format!("cannot write {}: {error}", target.display());
-    let parent = target.parent().unwrap_or(data);
     fs::create_dir_all(parent).map_err(cannot_write)?;
     // On the same disk, so that the finished folder only has to be renamed. It is deleted at the end.
     let work = tempfile::Builder::new()
-        .prefix(".download-")
+        .prefix(WORK)
         .tempdir_in(parent)
         .map_err(cannot_write)?;
     let files = work.path().join("files");
@@ -194,9 +221,54 @@ fn install_with(
             .map_err(cannot_write)?;
         fs::remove_file(&archive).map_err(cannot_write)?;
     }
-    fs::write(files.join("SOURCE.txt"), credits(set))
-        .and_then(|()| fs::rename(&files, &target))
-        .map_err(cannot_write)
+    let finish = || {
+        fs::write(files.join("SOURCE.txt"), credits(set))?;
+        let mut list = String::new();
+        save(&files, &files, &mut list)?;
+        let path = files.join(LIST);
+        fs::write(&path, list)?;
+        sync(&path)?;
+        // What is there now is not complete.
+        if target.exists() {
+            fs::remove_dir_all(&target)?;
+        }
+        fs::rename(&files, &target)
+    };
+    finish().map_err(cannot_write)
+}
+
+/// Deletes what is left of downloads during which the program ended. What cannot be deleted now is deleted
+/// before another download.
+fn delete_old_downloads(folder: &Path) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(WORK) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Waits until all files in the folder are on the disk, and adds them to the list. Otherwise a power cut could
+/// leave empty files in a folder that already has its final name.
+fn save(folder: &Path, top: &Path, list: &mut String) -> io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            save(&path, top, list)?;
+        } else {
+            let size = sync(&path)?;
+            let name = path.strip_prefix(top).map_err(io::Error::other)?;
+            let _ = writeln!(list, "{size} {}", name.display());
+        }
+    }
+    Ok(())
+}
+
+/// Gives the size of the file. Windows does this only for a file that is open for writing.
+fn sync(file: &Path) -> io::Result<u64> {
+    let file = File::options().write(true).open(file)?;
+    file.sync_all()?;
+    Ok(file.metadata()?.len())
 }
 
 fn credits(set: &Set) -> String {
@@ -214,46 +286,102 @@ fn credits(set: &Set) -> String {
     parts.collect::<Vec<_>>().join("\n")
 }
 
-/// Runs curl and looks at the growing file meanwhile.
+/// Why there is no file.
+#[derive(Debug, PartialEq)]
+enum Failure {
+    /// Another try can help.
+    Connection(String),
+    Other(String),
+}
+
+/// Downloads a file, from its start again when the connection was lost.
 fn download(source: &Source, file: &Path, progress: &dyn Fn(u64)) -> Result<(), String> {
+    let mut pauses = PAUSES.iter();
+    loop {
+        let error = match receive(curl(source), source.size, file, progress) {
+            Ok(()) => return Ok(()),
+            Err(Failure::Other(error)) => return Err(error),
+            Err(Failure::Connection(error)) => error,
+        };
+        let Some(&pause) = pauses.next() else {
+            return Err(format!("cannot download {}: {error}", source.name));
+        };
+        thread::sleep(Duration::from_secs(pause));
+    }
+}
+
+/// curl writes the file to its output.
+fn curl(source: &Source) -> Command {
     let mut command = Command::new("curl");
     command
         // Without the user's own settings for curl.
         .arg("--disable")
         .args(["--fail", "--location", "--silent", "--show-error"])
         .args(["--proto", "=https", "--proto-redir", "=https"])
-        .args(["--connect-timeout", "20", "--retry", "3"])
+        .args(["--connect-timeout", "20"])
         // A connection that has stopped is given up.
         .args(["--speed-limit", "500", "--speed-time", "30"])
         .args(["--max-filesize", &source.size.to_string()])
-        .arg("--output")
-        .arg(file)
-        .arg(source.url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+        .arg(source.url);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
-    let mut curl = command.spawn().map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => "the program curl is missing. Install it first".to_string(),
-        _ => format!("cannot start curl: {error}"),
+    command
+}
+
+/// Runs curl and writes what it sends into the file. When this program ends, nobody reads any more, and so curl
+/// ends too.
+fn receive(
+    mut curl: Command,
+    size: u64,
+    file: &Path,
+    progress: &dyn Fn(u64),
+) -> Result<(), Failure> {
+    let cannot_write =
+        |error: io::Error| Failure::Other(format!("cannot write {}: {error}", file.display()));
+    let mut output = File::create(file).map_err(cannot_write)?;
+    curl.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut curl = curl.spawn().map_err(|error| {
+        Failure::Other(match error.kind() {
+            io::ErrorKind::NotFound => "the program curl is missing. Install it first".to_string(),
+            _ => format!("cannot start curl: {error}"),
+        })
     })?;
-    let failed = |error: io::Error| format!("cannot download {}: {error}", source.name);
-    while curl.try_wait().map_err(failed)?.is_none() {
-        progress(fs::metadata(file).map_or(0, |file| file.len()));
-        thread::sleep(STEP);
+    let mut content = curl.stdout.take();
+    let mut copy = || {
+        let mut done = 0;
+        while let Some(content) = &mut content {
+            match io::copy(&mut content.take(PART), &mut output).map_err(cannot_write)? {
+                0 => break,
+                more => done += more,
+            }
+            if done > size {
+                return Err(Failure::Other(CHANGED.to_string()));
+            }
+            progress(done);
+        }
+        Ok(())
+    };
+    let copied = copy();
+    if copied.is_err() {
+        // It may have ended already.
+        let _ = curl.kill();
     }
-    let output = curl.wait_with_output().map_err(failed)?;
-    if output.status.success() {
+    let ended = curl
+        .wait_with_output()
+        .map_err(|error| Failure::Other(format!("cannot run curl: {error}")))?;
+    copied?;
+    if ended.status.success() {
         return Ok(());
     }
-    let error = String::from_utf8_lossy(&output.stderr);
+    let error = String::from_utf8_lossy(&ended.stderr);
     let error = error.lines().last().unwrap_or("curl has failed");
-    Err(format!("cannot download {}: {error}", source.name))
+    Err(Failure::Connection(error.to_string()))
 }
 
 fn check(archive: &Path, source: &Source) -> Result<(), String> {
@@ -266,7 +394,7 @@ fn check(archive: &Path, source: &Source) -> Result<(), String> {
     if found == source.sha256 {
         Ok(())
     } else {
-        Err("the downloaded file is damaged or has changed. Try again".to_string())
+        Err(CHANGED.to_string())
     }
 }
 
@@ -372,6 +500,7 @@ mod tests {
         }
         let credits = fs::read_to_string(folder.join("SOURCE.txt")).unwrap();
         assert_eq!(credits.matches("somebody\nLicence: CC BY 4.0").count(), 2);
+        assert!(is_there(data.path(), &set));
         // Nothing else is left.
         let parent = folder.parent().unwrap();
         assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
@@ -405,6 +534,97 @@ mod tests {
     }
 
     #[test]
+    fn an_incomplete_set_is_downloaded_again() {
+        let data = tempfile::tempdir().unwrap();
+        let content = zip("one");
+        let set = set(vec![source(Archive::Zip, &content)]);
+        let install = || {
+            install_with(data.path(), &set, |_, file| {
+                fs::write(file, &content).map_err(|error| error.to_string())
+            })
+        };
+        let folder = folder(data.path(), &set);
+        let file = folder.join("1/one").join(FILE);
+        let damages: [&dyn Fn() -> io::Result<()>; 5] = [
+            &|| fs::create_dir_all(&folder),
+            &|| fs::write(&file, ""),
+            &|| fs::remove_file(&file),
+            &|| fs::write(folder.join(LIST), ""),
+            &|| fs::remove_file(folder.join(LIST)),
+        ];
+        for (at, damage) in damages.iter().enumerate() {
+            damage().unwrap();
+            assert!(!is_there(data.path(), &set), "{at}");
+            install().unwrap();
+            assert!(is_there(data.path(), &set), "{at}");
+            assert_eq!(fs::read_to_string(&file).unwrap(), "text", "{at}");
+        }
+    }
+
+    #[test]
+    fn what_an_interrupted_download_has_left_is_deleted() {
+        let data = tempfile::tempdir().unwrap();
+        let parent = data.path().join("starter");
+        fs::create_dir_all(parent.join(".download-old/files/1")).unwrap();
+        fs::write(parent.join(".download-old/archive"), "half").unwrap();
+        fs::create_dir(parent.join("other")).unwrap();
+        let set = set(vec![source(Archive::Zip, b"expected")]);
+        install_with(data.path(), &set, |_, _| Err("no network".to_string())).unwrap_err();
+        let left = fs::read_dir(&parent).unwrap();
+        let left: Vec<_> = left.map(|entry| entry.unwrap().file_name()).collect();
+        assert_eq!(left, ["other"]);
+    }
+
+    #[test]
+    fn a_second_download_waits_for_the_first() {
+        let data = tempfile::tempdir().unwrap();
+        let content = zip("one");
+        let set = set(vec![source(Archive::Zip, &content)]);
+        let fetched = Mutex::new(0);
+        let install = || {
+            install_with(data.path(), &set, |_, file| {
+                *fetched.lock().unwrap() += 1;
+                // The other one begins meanwhile.
+                thread::sleep(Duration::from_millis(100));
+                fs::write(file, &content).map_err(|error| error.to_string())
+            })
+        };
+        thread::scope(|scope| {
+            let both = [scope.spawn(install), scope.spawn(install)];
+            for one in both {
+                one.join().unwrap().unwrap();
+            }
+        });
+        assert_eq!(*fetched.lock().unwrap(), 1);
+    }
+
+    /// With a shell in the place of curl.
+    #[cfg(unix)]
+    #[test]
+    fn the_output_of_curl_becomes_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("archive");
+        let run = |script: &str| {
+            let mut shell = Command::new("sh");
+            shell.args(["-c", script]);
+            let last = Cell::new(0);
+            let result = receive(shell, 4, &file, &|done| last.set(done));
+            (result, last.get())
+        };
+        assert_eq!(run("printf text"), (Ok(()), 4));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "text");
+        let lost = Failure::Connection("curl: (56) lost".to_string());
+        let script = "printf te; echo first >&2; echo 'curl: (56) lost' >&2; exit 56";
+        assert_eq!(run(script), (Err(lost), 2));
+        // Nothing of the first try is left in the file.
+        assert_eq!(run("printf new"), (Ok(()), 3));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        // One that does not end by itself is stopped.
+        let long = Failure::Other(CHANGED.to_string());
+        assert_eq!(run("while printf text; do :; done").0, Err(long));
+    }
+
+    #[test]
     fn the_sets_have_what_curl_and_the_list_need() {
         for set in SETS {
             assert_eq!(find(set.id), Some(set));
@@ -424,7 +644,7 @@ mod tests {
             let last = Cell::new(0);
             install(data.path(), set, &|progress| last.set(progress.done)).unwrap();
             assert!(last.get() <= set.size());
-            assert!(folder(data.path(), set).join("SOURCE.txt").is_file());
+            assert!(is_there(data.path(), set));
         }
     }
 }
