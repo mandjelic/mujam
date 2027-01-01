@@ -1,0 +1,401 @@
+# form	acceptable lex|pos (first = preferred)	remark
+لا	لا_1|part_neg	
+من	مِن_1|prep ; مَن_1|pron_rel ; مَن_2|pron_interrog	prep preferred; who is also very common
+في	فِي_1|prep	
+أن	أَنَّ_1|conj_sub ; أَنْ_1|conj_sub	anna and an
+هذا	هٰذا_1|pron_dem	
+على	عَلَى_1|prep	
+ما	ما_1|pron_rel ; ما_2|part_neg ; ما_3|part_interrog	relative, negative, interrogative
+أنا	أَنا_1|pron	
+هل	هَل_1|part_interrog	
+و	وَ_1|conj	
+يا	يا_1|part_voc	
+ذلك	ذٰلِكَ_1|pron_dem	
+لقد	قَدْ_1|part_verb	
+لم	لَم_1|part_neg	
+ماذا	ماذا_1|pron_interrog	
+كان	كان_1|verb	
+هنا	هُنا_1|adv	
+إلى	إِلَى_1|prep	
+أنت	أَنْتَ_1|pron ; أَنْتِ_1|pron	
+هو	هُوَ_1|pron	
+هذه	هٰذا_1|pron_dem	
+عن	عَن_1|prep	
+نعم	نَعَم_1|interj	
+ان	أَنَّ_1|conj_sub ; أَنْ_1|conj_sub ; إِنَّ_1|verb_pseudo	bare alef: anna, an, inna
+هناك	هُناكَ_1|adv	
+كل	كُلّ_1|noun	
+حسناً	حَسَن_2|adv ; حَسَن_2|noun	
+ليس	لَيْسَ_1|verb	
+كنت	كان_1|verb	
+فقط	فَقَط_1|adv	
+شيء	شَيْء_1|noun	
+الآن	الآنَ_1|adv ; آن_1|noun	
+مع	مَع_1|prep	
+الذي	الَّذِي_1|pron_rel	
+لكن	لٰكِن_1|conj ; لٰكِنَّ_1|conj	
+أجل	أَجْل_1|noun ; أَجَل_1|noun	interjection 'yes' is not in the database; min ajli and ajal
+لك	لِ_1|prep	
+يجب	وَجَب-i_1|verb	
+لن	لَن_1|part_neg	
+كيف	كَيْفَ_1|adv_interrog ; كَيْفَ_1|adv_rel	
+حسنا	حَسَن_2|adv ; حَسَن_2|noun	
+انا	أَنا_1|pron	
+لي	لِ_1|prep	
+إنه	إِنَّ_1|verb_pseudo	
+سوف	سَوْفَ_1|part_fut	
+نحن	نَحْنُ_1|pron	
+إذا	إِذا_1|conj	
+كانت	كان_1|verb	
+عندما	عِنْد_1|noun	
+أي	أَيّ_1|noun_quant ; أَيّ_1|pron_rel ; أَيّ_2|pron_interrog ; أَيْ_1|conj	
+قد	قَدْ_1|part_verb ; قَدْ_2|part_verb	
+لماذا	لِماذا_1|adv_interrog	
+هي	هِيَ_1|pron	
+الأمر	أَمْر_1|noun ; أَمْر_2|noun	
+أنه	أَنَّ_1|conj_sub	
+فى	فِي_1|prep	
+حتى	حَتَّى_1|prep ; حَتَّى_2|conj ; حَتَّى_3|adv	
+بعد	بَعْد_1|noun ; بَعْدُ_1|noun	
+كذلك	كَذٰلِكَ_1|adv ; ذٰلِكَ_1|pron_dem	
+أو	أَو_1|conj	
+ولكن	لٰكِن_1|conj ; لٰكِنَّ_1|conj	
+قبل	قَبْلَ_1|prep ; قَبْلُ_1|adv	
+التي	الَّذِي_1|pron_rel	
+انه	أَنَّ_1|conj_sub ; إِنَّ_1|verb_pseudo	bare alef: annahu, innahu
+إنها	إِنَّ_1|verb_pseudo	
+لو	لَو_1|conj	
+ربما	رُبَّما_1|adv	
+أين	أَيْنَ_2|adv_interrog ; أَيْنَ_1|adv_rel	
+هيا	هَيّا_1|verb	
+تلك	ذٰلِكَ_1|pron_dem	
+أعرف	عَرَف-i_1|verb	
+الى	إِلَى_1|prep	
+إن	إِنَّ_1|verb_pseudo ; إِنْ_1|conj_sub	inna and in
+يكون	كان_1|verb	
+بعض	بَعْض_1|adj	
+أريد	أَراد_1|verb	
+أعتقد	ٱِعْتَقَد_1|verb	
+انت	أَنْتَ_1|pron ; أَنْتِ_1|pron	
+عليك	عَلَى_1|prep	
+مثل	مِثْلَ_1|prep ; مِثْل_1|noun	
+صحيح	صَحِيح_1|adj	
+به	بِ_1|prep	
+أنك	أَنَّ_1|conj_sub	
+الوقت	وَقْت_1|noun	
+بخير	خَيْر_1|noun ; خَيْر_2|noun	
+أعلم	عَلِم-a_1|verb ; أَعْلَم_2|noun	
+أحد	أَحَد_1|noun	
+شخص	شَخْص_1|noun	
+جداً	جِدّاً_1|adv	
+رجل	رَجُل_1|noun	
+شكراً	شُكْراً_1|adv ; شُكْر_1|noun	
+لذا	لِذا_1|conj	
+يمكن	أَمْكَن_1|verb	
+كما	كَما_1|conj	
+كلا	كَلّا_1|interj ; كِلا_1|noun_quant	
+أكثر	أَكْثَر_1|adj	
+يبدو	بَدا-u_1|verb	
+جيد	جَيِّد_1|adj	
+تكون	كان_1|verb	
+علي	عَلَى_1|prep ; عَلِيّ_2|noun_prop	alayya (on me) and the name Ali
+اليوم	يَوْم_1|noun ; يَوْم_3|adv	
+يمكنك	أَمْكَن_1|verb	
+انها	أَنَّ_1|conj_sub ; إِنَّ_1|verb_pseudo	
+أليس	لَيْسَ_1|verb	
+مرحباً	مَرْحَباً_1|adv	
+لدي	لَدَى_1|noun	
+عليه	عَلَى_1|prep	
+آخر	آخَر_1|adj ; آخَر_1|noun ; آخِر_1|noun	
+لست	لَيْسَ_1|verb	
+منذ	مُنْذُ_1|conj	
+غير	غَيْر_1|noun	
+أيها	أَيُّها_1|part_voc	
+لديك	لَدَى_1|noun	
+حقاً	حَقّ_2|adv ; حَقّ_2|noun	
+أنتِ	أَنْتِ_1|pron	token has kasra: feminine
+تريد	أَراد_1|verb	
+أستطيع	ٱِسْتَطاع_1|verb	
+الرجل	رَجُل_1|noun	
+تعرف	عَرَف-i_1|verb	
+له	لِ_1|prep	
+مرة	مَرَّة_1|noun ; مَرَّة_2|noun	
+لدينا	لَدَى_1|noun	
+أنها	أَنَّ_1|conj_sub	
+يمكنني	أَمْكَن_1|verb	
+بأن	أَنَّ_1|conj_sub ; أَنْ_1|conj_sub	
+واحد	واحِد_1|adj ; واحِد_2|noun	
+أنني	أَنَّ_1|conj_sub	
+أوه	أَوَّه_2|interj	
+سيكون	كان_1|verb	
+الناس	ناس_1|noun	
+ليست	لَيْسَ_1|verb	
+حدث	حَدَث-u_1|verb ; حَدَث_1|noun	verb and noun both very common
+بها	بِ_1|prep	
+أيضاً	أَيْضاً_1|adv	
+أفضل	أَفْضَل_2|adj	
+الكثير	كَثِير_1|noun	
+علينا	عَلَى_1|prep	
+سيدي	سَيِّد_1|noun_prop	the database files sayyid as noun_prop
+مكان	مَكان_1|noun	
+تفعل	فَعَل-a_1|verb	
+وقت	وَقْت_1|noun	
+يكن	كان_1|verb	
+شئ	شَيْء_1|noun	
+بهذا	هٰذا_1|pron_dem	
+وأنا	أَنا_1|pron	
+اذا	إِذا_1|conj	
+جدا	جِدّاً_1|adv	
+بي	بِ_1|prep	
+أخرى	أُخْرَى_1|adj	
+آسف	آسِف_1|noun	
+بك	بِ_1|prep	
+رائع	رائِع_1|adj ; رائِع_2|adj	
+بذلك	ذٰلِكَ_1|pron_dem	
+كم	كَم_2|pron_interrog ; كَم_1|pron_rel	
+إذاً	إِذاً_1|adv	token has tanwin
+ثم	ثُمَّ_1|adv	
+شيئاً	شَيْء_1|noun	
+يوجد	وَجَد-i_1|verb	
+واحدة	واحِد_1|adj ; واحِد_2|noun	
+ولا	لا_1|part_neg	
+قلت	قال-u_1|verb	
+يحدث	حَدَث-u_1|verb	
+بالطبع	طَبْع_1|adv ; طَبْع_1|noun	
+شكرا	شُكْراً_1|adv ; شُكْر_1|noun	
+مرحبا	مَرْحَباً_1|adv	
+يوم	يَوْم_1|noun	
+أبي	أَب_1|noun	
+معك	مَع_1|prep	
+لها	لِ_1|prep	
+معي	مَع_1|prep	
+سيد	سَيِّد_1|noun_prop	
+تعلم	عَلِم-a_1|verb ; تَعَلَّم_1|verb	you know / he learned
+إذن	إِذَن_1|adv	
+العمل	عَمَل_1|noun	
+تم	تَمّ-i_1|verb	
+المكان	مَكان_1|noun	
+الليلة	لَيْلَة_1|noun	
+إلهي	إِلٰه_1|noun ; إِلٰهِيّ_1|adj	my God / divine
+لهذا	هٰذا_1|pron_dem	
+فعل	فَعَل-a_1|verb ; فِعْل_1|noun ; فِعْل_2|noun	verb and noun both very common
+هكذا	هٰكَذا_1|conj	
+أمي	أُمّ_1|noun	
+لذلك	لِذٰلِكَ_1|adv ; ذٰلِكَ_1|pron_dem	
+ألا	أَلّا_1|conj_sub	the question particle a + la is not in the database
+الان	الآنَ_1|adv ; آن_1|noun	
+حول	حَوْلَ_1|prep	
+بما	ما_1|pron_rel ; ما_3|part_interrog	
+حقا	حَقّ_2|adv ; حَقّ_2|noun	
+الحقيقة	حَقِيقَة_1|noun	
+الجميع	جَمِيع_1|noun	
+يمكننا	أَمْكَن_1|verb	
+بالتأكيد	بِالتَأْكِيد_1|adv ; تَأْكِيد_1|noun	
+لأن	أَنَّ_1|conj_sub ; أَنْ_1|conj_sub	
+لديه	لَدَى_1|noun	
+لنا	لِ_1|prep	
+خلال	خِلالَ_1|prep	
+بشكل	شَكْل_1|noun	
+العالم	عالَم_1|noun ; عالِم_1|noun	world / scientist
+فحسب	حَسْب_1|adv ; حَسْب_1|noun	
+حال	حال_1|noun	
+الذهاب	ذَهاب_1|noun	
+عليها	عَلَى_1|prep	
+أعني	عَنَى-i_1|verb	
+فعلت	فَعَل-a_1|verb	
+قال	قال-u_1|verb	
+هم	هُم_1|pron	
+المنزل	مَنْزِل_1|noun	
+عنه	عَن_1|prep	
+ها	ها_1|pron_dem	
+بشأن	شَأْن_1|prep ; شَأْن_1|noun	
+أفعل	فَعَل-a_1|verb	
+أكون	كان_1|verb	
+اللعنة	لَعْنَة_1|noun	
+للغاية	غايَة_2|adv ; غايَة_2|noun	
+فيه	فِي_1|prep	
+بين	بَيْنَ_1|noun	
+أننا	أَنَّ_1|conj_sub	
+منك	مِن_1|prep	
+وهذا	هٰذا_1|pron_dem	
+لكِ	لِ_1|prep	
+جيدة	جَيِّد_1|adj	
+يعني	عَنَى-i_1|verb	
+مجرد	مُجَرَّد_1|noun ; مُجَرَّد_2|noun	
+أظن	ظَنّ-u_1|verb	
+انك	أَنَّ_1|conj_sub ; إِنَّ_1|verb_pseudo	
+مني	مِن_1|prep	
+أنّ	أَنَّ_1|conj_sub	token has shadda
+بالنسبة	نِسْبَة_1|noun ; نِسْبَة_2|noun	
+الأمور	أَمْر_1|noun	
+فكرة	فِكْرَة_1|noun	
+أم	أَم_1|conj ; أُمّ_1|noun	or / mother
+متى	مَتَى_2|adv_interrog ; مَتَى_1|adv_rel ; مَتَى_3|conj	
+الشيء	شَيْء_1|noun	
+المال	مال_1|noun	
+كنا	كان_1|verb	
+أقول	قال-u_1|verb	
+عمل	عَمَل_1|noun ; عَمِل-a_1|verb	
+أبداً	أَبَداً_1|adv ; أَبَد_1|noun	
+ستكون	كان_1|verb	
+عليّ	عَلَى_1|prep ; عَلِيّ_2|noun_prop	
+أيّ	أَيّ_1|noun_quant ; أَيّ_1|pron_rel ; أَيّ_2|pron_interrog	token has shadda
+أمر	أَمْر_1|noun ; أَمْر_2|noun	
+تقول	قال-u_1|verb	
+توقف	تَوَقَّف_1|verb ; تَوَقُّف_1|noun	
+هؤلاء	هٰذا_1|pron_dem	
+السيد	سَيِّد_1|noun_prop	
+انظر	نَظَر-u_1|verb	
+لما	لَمّا_1|conj ; ما_1|pron_rel	
+منه	مِن_1|prep	
+الطريق	طَرِيق_1|noun	
+أشعر	شَعَر-u_1|verb	
+حصلت	حَصَل-u_1|verb ; حَصَل-u_2|verb	
+الحياة	حَياة_1|noun	
+أني	أَنَّ_1|conj_sub	
+نفس	نَفْس_1|noun ; نَفْس_2|noun	
+معه	مَع_1|prep	
+بحاجة	حاجَة_1|noun	
+بسبب	سَبَب_1|noun	
+الذين	الَّذِي_1|pron_rel	
+تستطيع	ٱِسْتَطاع_1|verb	
+بأس	بَأْس_1|noun	
+اي	أَيّ_1|noun_quant ; أَيّ_1|pron_rel ; أَيّ_2|pron_interrog ; أَيْ_1|conj	
+بدون	دُونَ_1|prep	
+لكم	لِ_1|prep	
+تبدو	بَدا-u_1|verb	
+أرى	رَأَى-a_1|verb	this is the verb ra'a under its wrong lex
+الجحيم	جَحِيم_1|noun	
+تكن	كان_1|verb	
+اعتقد	ٱِعْتَقَد_1|verb	
+عند	عِنْد_1|noun	
+آسفة	آسِف_1|noun	
+حيث	حَيْثُ_1|conj	
+دائماً	دائِماً_1|adv ; دائِم_1|adj	
+وأنت	أَنْتَ_1|pron ; أَنْتِ_1|pron	
+تحت	تَحْتَ_1|noun ; تَحْتُ_1|adv	
+حسنًا	حَسَن_2|adv ; حَسَن_2|noun	
+تعال	none	imperative ta'ala (come!) is not in the database
+بالفعل	فِعْل_1|noun	
+بل	بَل_1|conj	
+فضلك	فَضْل_1|noun ; فَضْل_2|noun	
+الأشياء	شَيْء_1|noun	
+ليلة	لَيْلَة_1|noun	
+نفسك	نَفْس_1|noun ; نَفْس_2|noun	
+لكي	كَي_1|conj	
+تعتقد	ٱِعْتَقَد_1|verb	
+وهو	هُوَ_1|pron	
+بحق	حَقّ_2|noun ; حَقّ_2|prep	
+مشكلة	مُشْكِلَة_1|noun	
+شيئا	شَيْء_1|noun	
+أرجوك	رَجا-u_1|verb	
+أذهب	ذَهَب-a_1|verb ; ذَهَب-a_2|verb	
+يريد	أَراد_1|verb	
+تماماً	تَماماً_1|adv ; تَمام_1|noun	
+الوحيد	وَحِيد_2|adj	
+قتل	قَتَل-u_1|verb ; قَتْل_1|noun	
+إنهم	إِنَّ_1|verb_pseudo	
+الشخص	شَخْص_1|noun	
+رأيت	رَأَى-a_1|verb	this is the verb ra'a under its wrong lex
+عزيزتي	عَزِيز_2|adj	
+طوال	طِوالَ_1|prep	
+بهذه	هٰذا_1|pron_dem	
+الشرطة	شُرْطَة_1|noun	
+الأن	الآنَ_1|adv ; آن_1|noun	
+أحب	أَحَبّ_1|verb	
+الذى	الَّذِي_1|pron_rel	
+أيضا	أَيْضاً_1|adv	
+بنا	بِ_1|prep	
+أردت	أَراد_1|verb	
+أكن	كان_1|verb	
+كلّ	كُلّ_1|noun	
+النار	نار_1|noun	
+سمعت	سَمِع-a_1|verb	
+اجل	أَجْل_1|noun ; أَجَل_1|noun	
+جميع	جَمِيع_1|noun	
+أَنْ	أَنْ_1|conj_sub	token has sukun
+قليلاً	قَلِيلاً_1|adv ; قَلِيل_1|adj	
+مالذي	none	ma + alladhi written as one word: no analysis
+بأنه	أَنَّ_1|conj_sub	
+والآن	الآنَ_1|adv ; آن_1|noun	
+إلي	إِلَى_1|prep	
+انتظر	ٱِنْتَظَر_1|verb	
+فتاة	فَتاة_1|noun	
+كبير	كَبِير_1|adj	
+يعرف	عَرَف-i_1|verb	
+او	أَو_1|conj	
+فيها	فِي_1|prep	
+حسنٌ	حَسَن_2|noun	
+الرجال	رَجُل_1|noun	
+اريد	أَراد_1|verb	
+لأنه	أَنَّ_1|conj_sub	
+السبب	سَبَب_1|noun	
+سنوات	سَنَة_1|noun	
+الباب	باب_1|noun ; باب_2|noun	
+نذهب	ذَهَب-a_1|verb ; ذَهَب-a_2|verb	
+دون	دُونَ_1|prep	
+حياتي	حَياة_1|noun	
+لابد	none	la + budd written as one word: no fitting reading
+السيارة	سَيّارَة_1|noun	
+تريدين	أَراد_1|verb	
+خارج	خارِجَ_1|prep ; خارِج_1|noun	
+ومن	مِن_1|prep ; مَن_1|pron_rel ; مَن_2|pron_interrog	
+ثلاثة	ثَلاث_1|adj	
+فعله	فَعَل-a_1|verb ; فِعْل_1|noun ; فِعْل_2|noun	
+تذهب	ذَهَب-a_1|verb ; ذَهَب-a_2|verb	
+كانوا	كان_1|verb	
+اذهب	ذَهَب-a_1|verb ; ذَهَب-a_2|verb	
+الحصول	حُصُول_1|noun	
+يقول	قال-u_1|verb	
+الواقع	واقِع_1|noun ; واقِع_2|noun ; واقِع_3|noun	
+كثيراً	كَثِير_1|adv ; كَثِير_1|noun	
+اعرف	عَرَف-i_1|verb	
+أنهم	أَنَّ_1|conj_sub	
+سبب	سَبَب_1|noun	
+كبيرة	كَبِير_1|adj	
+مما	مِمّا_1|conj ; مِن_1|prep	
+أحتاج	ٱِحْتاج_1|verb	
+قمت	قام-u_1|verb	
+إنّه	إِنَّ_1|verb_pseudo	
+منها	مِن_1|prep	
+كنتُ	كان_1|verb	
+للتو	تَوّ_1|noun	
+استطيع	ٱِسْتَطاع_1|verb	
+نوع	نَوْع_1|noun	
+هنالك	هُناكَ_1|adv	
+تعرفين	عَرَف-i_1|verb	
+جميلة	جَمِيل_1|noun	
+بكل	كُلّ_1|noun	
+دولار	دُولار_1|noun	
+بأنك	أَنَّ_1|conj_sub	
+لأنني	أَنَّ_1|conj_sub	
+الأفضل	أَفْضَل_2|adj	
+دائما	دائِماً_1|adv ; دائِم_1|adj	
+جديد	جَدِيد_1|adj	
+الامر	أَمْر_1|noun ; أَمْر_2|noun	
+اين	أَيْنَ_2|adv_interrog ; أَيْنَ_1|adv_rel	
+بالضبط	ضَبْط_1|noun	
+جون	جُون_2|noun_prop	the name John
+دعنا	وَدَع-a_1|verb	
+أنظر	نَظَر-u_1|verb	
+المدينة	مَدِينَة_1|noun	
+الخاص	خاصّ_1|adj ; خاصّ_2|adj	
+تعلمين	عَلِم-a_1|verb	
+جميل	جَمِيل_1|noun	
+بسرعة	سُرْعَة_1|noun	
+الأرض	أَرْض_1|noun	
+لحظة	لَحْظَة_1|noun	
+الطريقة	طَرِيقَة_1|noun	
+طريقة	طَرِيقَة_1|noun	
+رائعة	رائِع_1|adj	
+سعيد	سَعِيد_2|adj	
+دقيقة	دَقِيقَة_1|noun ; دَقِيق_1|adj	
+لكنه	لٰكِنَّ_1|conj	
+غرفة	غُرْفَة_1|noun	
+إليه	إِلَى_1|prep	
+التحدث	تَحَدُّث_1|noun	
+ثانية	ثانِيَة_1|noun ; ثانِي_3|adj	
+دعني	وَدَع-a_1|verb	
+لكنني	لٰكِنَّ_1|conj	
+الفتاة	فَتاة_1|noun	
+لمَ	لِمَ_1|adv_interrog	token has fatha on the last letter

@@ -1,0 +1,33 @@
+/* How articles look whose dictionary has no stylesheet of its own. The colours come from the window. */
+
+.headword { font-size: 1.3em; margin: 0 0 0.3em; }
+.sound { text-decoration: none; }
+.sound:empty::before { content: "🔊"; }
+.problem { color: var(--problem, #b00020); }
+img { max-width: 100%; }
+
+/* DSL. The numbers are the indentation that the dictionary asks for. */
+.dsl-m0, .dsl-m1 { margin-inline-start: 0; }
+.dsl-m2 { margin-inline-start: 1em; }
+.dsl-m3 { margin-inline-start: 2em; }
+.dsl-m4 { margin-inline-start: 3em; }
+.dsl-m5 { margin-inline-start: 4em; }
+.dsl-m6 { margin-inline-start: 5em; }
+.dsl-m7 { margin-inline-start: 6em; }
+.dsl-m8 { margin-inline-start: 7em; }
+.dsl-m9 { margin-inline-start: 8em; }
+.dsl-c { color: var(--label, #1a7f37); }
+.dsl-p { color: var(--label, #1a7f37); font-style: italic; text-decoration: none; }
+.dsl-t { font-family: "Charis SIL", "DejaVu Sans", sans-serif; }
+.dsl-ex { color: var(--quiet, #666); }
+.dsl-com { color: var(--quiet, #666); }
+.dsl-stress { text-decoration: underline; }
+
+/* StarDict. */
+.sd-lines, .sd-g { white-space: pre-line; }
+.sd-t { font-family: "Charis SIL", "DejaVu Sans", sans-serif; color: var(--quiet, #666); }
+.sd-x k { display: none; }
+.sd-x ex { color: var(--quiet, #666); }
+.sd-x abr { color: var(--label, #1a7f37); font-style: italic; }
+.sd-x co { color: var(--quiet, #666); }
+.sd-x dtrn { font-weight: normal; }

@@ -1,0 +1,81 @@
+# form	acceptable lex|pos (first = preferred)	remark
+كُتب	كَتَب-u_1|verb ; كِتاب_1|noun	news
+علّم	عَلَّم_1|verb	news
+يُعد	عَدّ-u_1|verb ; أَعَدّ_1|verb ; أَعاد_1|verb	news
+تُرى	ياتُرَى_1|adv ; رَأَى-a_1|verb	news
+مُدرّسة	مُدَرِّس_1|noun	news
+حُكم	حُكْم_1|noun ; حُكْم_2|noun ; حَكَم-u_1|verb ; حَكَم-u_2|verb	news
+عُمان	عُمان_1|noun_prop	news
+عَمّان	عَمّان_1|noun_prop	news
+قُتل	قَتَل-u_1|verb	news
+يُمكن	أَمْكَن_1|verb ; مَكَّن_1|verb	news
+أنّ	أَنَّ_1|conj_sub	news
+إنّ	إِنَّ_1|verb_pseudo	news
+كلّ	كُلّ_1|noun	news
+لمّا	لَمّا_1|conj	news
+حتّى	حَتَّى_1|prep ; حَتَّى_2|conj ; حَتَّى_3|adv	news
+الحُب	حُبّ_1|noun	news
+مَن	مَن_1|pron_rel ; مَن_2|pron_interrog	news
+مِن	مِن_1|prep	news
+عِلم	عِلْم_1|noun ; عِلْم_2|noun	news
+يَعِد	وَعَد-i_1|verb	news
+يُعيد	أَعاد_1|verb	news
+دَرّس	دَرَّس_1|verb	news
+ذِكر	ذِكْر_1|noun	news
+سُئل	سَأَل-a_1|verb	news
+وُجد	وَجَد-i_1|verb	news
+مُعلِّم	مُعَلِّم_1|noun	news
+كَتَبَ	كَتَب-u_1|verb	full
+الْكِتَابُ	كِتاب_1|noun	full
+مَدْرَسَةٌ	مَدْرَسَة_1|noun	full
+ذَهَبَ	ذَهَب-a_1|verb ; ذَهَب-a_2|verb	full
+يَذْهَبُ	ذَهَب-a_1|verb ; ذَهَب-a_2|verb	full
+الْقَمَرُ	قَمَر_1|noun ; قَمَر_2|noun	full
+كِتَابُهُ	كِتاب_1|noun	full
+عِلْمٌ	عِلْم_1|noun ; عِلْم_2|noun	full
+عَلِمَ	عَلِم-a_1|verb	full
+عَلَّمَ	عَلَّم_1|verb	full
+عَلَمٌ	عَلَم_1|noun	full
+وَلَدٌ	وَلَد_1|noun	full
+كُلُّ	كُلّ_1|noun	full
+كُلْ	أَكَل-u_1|verb	full
+أَنَا	أَنا_1|pron	full
+أَنْتِ	أَنْتِ_1|pron	full
+لِمَ	لِمَ_1|adv_interrog	full
+أَنْ	أَنْ_1|conj_sub	full
+الشَّمْسُ	شَمْس_1|noun	sun
+الطَّالِبُ	طالِب_1|noun ; طالِب_3|noun	sun
+الرَّجُلُ	رَجُل_1|noun	sun
+النَّاسِ	ناس_1|noun	sun
+السَّلَامُ	سَلام_1|noun ; سَلام_2|noun	sun
+لِلطَّالِبِ	طالِب_1|noun ; طالِب_3|noun	sun
+بِالسَّيَّارَةِ	سَيّارَة_1|noun	sun
+وَالتُّفَّاحُ	تُفّاح_1|noun	sun
+اللَّيْلِ	لَيْل_1|noun	sun
+الصّباح	صَباح_1|noun	sun
+الَّذِي	الَّذِي_1|pron_rel	sun
+إِلَى	إِلَى_1|prep	maqsura
+عَلَى	عَلَى_1|prep	maqsura
+مُسْتَشْفًى	مُسْتَشْفَى_1|noun	maqsura
+هُدًى	هُدَى_1|noun	maqsura
+رَمَى	رَمَى-i_1|verb	maqsura
+الْمُسْتَشْفَى	مُسْتَشْفَى_1|noun	maqsura
+كِتَابًا	كِتاب_1|noun	tanwin
+كتاباً	كِتاب_1|noun	tanwin
+شُكْرًا	شُكْراً_1|adv ; شُكْر_1|noun	tanwin
+جِدًّا	جِدّاً_1|adv ; جِدّ_1|noun	tanwin
+أَيْضاً	أَيْضاً_1|adv	tanwin
+مَدِينَةً	مَدِينَة_1|noun	tanwin
+إذاً	إِذاً_1|adv	tanwin
+مِنَ	مِن_1|prep	helping
+عَنِ	عَن_1|prep	helping
+قَالَتِ	قال-u_1|verb	helping
+حسنٌ	حَسَن_2|noun	helping
+هٰذا	هٰذا_1|pron_dem	dagger
+هَذَا	هٰذا_1|pron_dem	dagger
+ذٰلِكَ	ذٰلِكَ_1|pron_dem	dagger
+لٰكِنَّ	لٰكِنَّ_1|conj	dagger
+لَكِنْ	لٰكِن_1|conj	dagger
+اللّٰهُ	اللَّه_1|noun_prop	dagger
+اللَّهِ	اللَّه_1|noun_prop	dagger
+الرَّحْمٰنِ	رَحْمٰن_2|adj ; رَحْمٰن_1|noun_prop	dagger
