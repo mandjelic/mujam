@@ -13,7 +13,7 @@ function progress(id, { done, total }) {
 }
 
 export async function openDictionaries() {
-  const [status] = await Promise.all([ask('status'), drawList()]);
+  const [status] = await Promise.all([ask('status'), drawList(), drawStarters()]);
   find('database-state').textContent = status.has_database
     ? 'The Arabic database is ready.'
     : 'The Arabic database is missing. Mujam needs it to take words apart. The download comes from GitHub and is under its own licence, GPL version 2.';
@@ -55,6 +55,40 @@ async function drawList() {
     }, 'Remove'))));
 }
 
+/** The free dictionaries. `downloading` is the id of the one that is on its way. */
+let downloading = null;
+async function drawStarters() {
+  const sets = await ask('starter_sets');
+  find('starter-list').replaceChildren(...sets.map((set, at) => make('li', {},
+    make('span', { class: 'name' }, set.name,
+      make('small', {}, set.about),
+      ...set.files.map(file => make('small', {}, `${file.name}, by ${file.makers}. Licence: ${file.licence}.`))),
+    set.is_there
+      ? make('span', { class: 'mark' }, 'Ready')
+      : make('button', {
+        type: 'button', class: at ? 'button' : 'button button-main', disabled: downloading != null, 'aria-label': `Download ${set.name}`,
+        onclick: () => downloadStarter(set),
+      }, `Download (${Math.ceil(set.size / 1e6)} MB)`))));
+}
+
+async function downloadStarter(set) {
+  const note = find('starter-note');
+  downloading = set.id;
+  note.textContent = `Downloading ${set.name}…`;
+  await drawStarters();
+  try {
+    say(await ask('download_starter_set', { id: set.id }));
+    note.textContent = '';
+  } catch (error) {
+    note.textContent = sentence(error);
+  }
+  downloading = null;
+  find('starter-progress').hidden = true;
+  find('scan-progress').hidden = true;
+  await Promise.all([drawList(), drawStarters()]);
+}
+listen('starter-progress', step => progress('starter-progress', step));
+
 const say = text => { find('scan-note').textContent = text; };
 
 async function change(command, details) {
@@ -78,13 +112,16 @@ async function read(button, command, details) {
     }
     find('scan-progress').hidden = true;
   });
-  await drawList();
+  await Promise.all([drawList(), drawStarters()]);
 }
 find('include-root').addEventListener('change', event => change('set_include_root', { include: event.target.checked }));
 find('add-folder').addEventListener('click', event => read(event.currentTarget, 'add_folder'));
 find('scan').addEventListener('click', event => read(event.currentTarget, 'scan'));
 listen('scan-progress', step => {
-  progress('scan-progress', step);
+  if (downloading != null) {
+    find('starter-note').textContent = 'Reading the new dictionaries…';
+  }
+  progress(downloading != null ? 'starter-progress' : 'scan-progress', step);
   say(`Reading ${step.name}…`);
 });
 

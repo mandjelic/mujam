@@ -41,7 +41,7 @@ async function showStart() {
   const missing = !status.has_database
     ? ['Download the Arabic database first', 'Mujam needs it to take words apart. It is downloaded once and then works offline.']
     : !status.dictionaries
-      ? ['Add your dictionaries', 'Choose a folder with StarDict, DSL or MDX files. Without them you only see the dictionary form, the root and a short meaning.']
+      ? ['Add your dictionaries', 'Download a free one, or choose a folder with StarDict, DSL or MDX files. Without them you only see the dictionary form, the root and a short meaning.']
       : null;
   const parts = missing || (isEmpty && ['Look up a sentence', 'Type or paste Arabic text above and press Enter. Then click a word to see its entries.']);
   find('start').hidden = !parts;

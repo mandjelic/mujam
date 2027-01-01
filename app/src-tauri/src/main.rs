@@ -107,6 +107,8 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::set_enabled,
             commands::set_order,
             commands::download_database,
+            commands::starter_sets,
+            commands::download_starter_set,
             commands::settings,
             commands::save_settings,
             commands::set_theme,
