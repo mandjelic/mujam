@@ -49,6 +49,8 @@ export async function openSentence(text) {
   const mine = ++turn;
   closeSuggestions();
   show('problem', '');
+  // It stays there when the lookup fails, so it can be tried again.
+  field.value = text;
   try {
     const sentence = await ask('read_sentence', { text });
     if (mine !== turn) return;

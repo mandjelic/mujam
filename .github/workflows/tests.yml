@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # The crates without the window. They need no system libraries.
-  crates:
+  # On Linux the window needs the development files of WebKitGTK. Windows has all it needs.
+  tests:
     strategy:
       matrix:
         runner: [ubuntu-24.04, windows-2025]

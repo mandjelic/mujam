@@ -9,7 +9,11 @@ gd-arabic, from which the Arabic engine was copied.
 cargo test --locked -p arabic                    # one crate
 cargo test --locked -p arabic --lib marks::      # unit tests of one module
 cargo clippy --locked --all-targets && cargo fmt --check
+cargo run -p mujam -- "ذهب الطلاب إلى المكتبة"   # the window, with a sentence
 ```
+
+On Linux the window needs `libwebkit2gtk-4.1-dev` to build. `MUJAM_DATA_DIR` and `MUJAM_CONFIG_DIR` start it with other
+folders than the user's own. The page is part of the program, so build again after a change in `app/ui`.
 
 Tests with real words need the morphology database in `~/.local/share/mujam` or in the folder `MUJAM_TEST_DATA`:
 `src/morphology.db` and `morph.idx`. `cargo run --release -p database --example install -- FOLDER` downloads and makes them.
@@ -28,6 +32,28 @@ To see what real dictionaries give for a word, with a data folder that has `morp
   HTML, `html.rs` makes it safe and rewrites its addresses, and `fit.rs` chooses the articles that are about the clicked
   reading. The readers never write, and a broken dictionary must give an error, not a panic.
 - `crates/database`: downloads the Arabic morphology database and compiles it with the engine.
+- `crates/anki`: makes a note out of a card and sends it to AnkiConnect, and creates the note type and the deck.
+- `crates/mpv`: installs the mpv add-on mpvacious with a profile that sends subtitles to this program, and undoes that.
+- `app/src-tauri`: the program `mujam`. `commands.rs` has all that the page can ask for, `state.rs` what stays open, and
+  `view.rs` what the page is told about a word. `app/ui` is the page: plain HTML, CSS and JavaScript without a build step.
+
+### The window
+
+- Nothing is remembered between lookups on the Rust side. The page sends the sentence, the place of the word and the chosen
+  reading each time, so the page and the card always agree about the word.
+- The entries of a dictionary are foreign HTML. Each dictionary has a sandboxed frame, and its content policy forbids all
+  scripts. WebKitGTK passes no clicks on without `allow-scripts` in the sandbox, so the policy is what stops scripts: keep it.
+- A file of a dictionary has the address `mujam://res/ID/PATH`, and a sound `mujam://sound/ID/PATH`. `resources.rs` turns
+  them into what the web view can load, which differs on Windows.
+- Texts from outside go into the page with `textContent` or `make` of `backend.js`, never as HTML.
+- One window runs at a time. A second start hands its sentence over. mpv stops the programs it has started when it ends, so
+  its profile uses `--detach`.
+
+### Anki and mpv
+
+- A card is sent once. When no answer comes, it may have been saved all the same, so it is not sent again by itself.
+- Set-up never changes an existing note type, and it writes over no file of mpv that the user has changed.
+- The note type in `crates/anki/assets` is the one of gd-arabic, so old and new cards are of one kind.
 
 ### Inside the engine
 

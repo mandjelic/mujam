@@ -52,6 +52,7 @@ progress { width: 100%; accent-color: var(--accent); }
 .suggestions { position: absolute; z-index: 1; inset: calc(100% + 4px) 0 auto; margin: 0; padding: var(--space-6) 0; list-style: none; border: 1px solid var(--field-border); border-radius: var(--radius-control); background: var(--surface-raised); }
 .suggestions li { text-align: start; padding: 2px var(--space-12); cursor: pointer; }
 .suggestions li:is(:hover, [aria-selected="true"]) { background: var(--accent); color: var(--on-accent); }
+.page section > .button { align-self: flex-start; }
 .start { align-items: flex-start !important; }
 
 /* The sentence */
