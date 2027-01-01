@@ -13,6 +13,7 @@ use std::fmt::Display;
 use std::fs::File;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::Duration;
 
 use arabic::container::replace_file;
@@ -42,7 +43,11 @@ const DATABASE: Source = Source {
 /// is noticed, and only the part is fetched again then.
 const PART: usize = 2 << 20;
 const PART_TIME: Duration = Duration::from_secs(120);
-const ATTEMPTS: usize = 3;
+/// The seconds to wait before a part is fetched again. A computer that changes its network has none for some
+/// seconds.
+const PAUSES: [u32; 5] = [1, 2, 5, 10, 20];
+/// Nobody should wait so long for the message that there is no connection at all.
+const PAUSES_AT_START: usize = 2;
 
 /// What `install` is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -59,18 +64,23 @@ pub fn open(data: &Path) -> Result<Morph, String> {
     Morph::open(&data.join(FILE_NAME))
 }
 
-/// Makes what `open` needs. The database is downloaded only when it is not in the folder yet. After an error
-/// everything is as it was, and the next try begins again.
+/// Makes what `open` needs. The database is downloaded only when it is not in the folder yet or is damaged
+/// there. After an error everything is as it was, and the next try begins again.
 pub fn install(data: &Path, progress: &dyn Fn(Progress)) -> Result<(), String> {
-    if !database(data).is_file() {
-        let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier);
-        let config = Agent::config_builder()
-            .tls_config(tls.build())
-            .timeout_global(Some(PART_TIME))
-            .user_agent("mujam");
-        let archive = download(&config.build().into(), &DATABASE, progress)?;
-        unpack(data, &archive)?;
+    if database(data).is_file() {
+        progress(Progress::Compile);
+        if compile(data).is_ok() {
+            return Ok(());
+        }
     }
+    let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier);
+    let config = Agent::config_builder()
+        .tls_config(tls.build())
+        .timeout_global(Some(PART_TIME))
+        .user_agent("mujam");
+    let second = Duration::from_secs(1);
+    let archive = download(&config.build().into(), &DATABASE, second, progress)?;
+    unpack(data, &archive)?;
     progress(Progress::Compile);
     compile(data)
 }
@@ -105,9 +115,11 @@ fn database(data: &Path) -> PathBuf {
     data.join("src").join("morphology.db")
 }
 
+/// Fetches all parts. `second` is the unit of the pauses.
 fn download(
     agent: &Agent,
     source: &Source,
+    second: Duration,
     progress: &dyn Fn(Progress),
 ) -> Result<Vec<u8>, String> {
     let mut content = Vec::with_capacity(source.size);
@@ -118,10 +130,16 @@ fn download(
         progress(Progress::Download { done: start, total });
         if let Err(error) = part(agent, source, &mut content) {
             content.truncate(start);
-            failed += 1;
-            if failed == ATTEMPTS {
+            let allowed = if start == 0 {
+                PAUSES_AT_START
+            } else {
+                PAUSES.len()
+            };
+            let Some(pause) = PAUSES[..allowed].get(failed) else {
                 return Err(format!("cannot download the Arabic database: {error}"));
-            }
+            };
+            thread::sleep(second * *pause);
+            failed += 1;
         } else {
             failed = 0;
         }
@@ -200,7 +218,6 @@ mod tests {
     use std::fs;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::thread;
 
     use arabic::testing::mini_db;
     use zip::write::SimpleFileOptions;
@@ -270,7 +287,7 @@ mod tests {
             sha256,
         };
         let agent = Agent::config_builder().proxy(None).build().into();
-        download(&agent, &source, progress)
+        download(&agent, &source, Duration::from_millis(1), progress)
     }
 
     fn hash(content: &[u8]) -> String {
@@ -293,10 +310,12 @@ mod tests {
         let total = archive.len();
         let expected = [0, PART].map(|done| Progress::Download { done, total });
         assert_eq!(steps.take(), expected);
-        let fetched = fetch(&archive, &[0, 1, 3], &sha256, &progress).unwrap();
+        let fetched = fetch(&archive, &[0, 1, 3, 4, 5, 6], &sha256, &progress).unwrap();
         assert_eq!(fetched, archive);
-        let error = fetch(&archive, &[1, 2, 3], &sha256, &progress).unwrap_err();
-        assert!(error.starts_with("cannot download"), "{error}");
+        for broken in [&[0, 1, 2][..], &[1, 2, 3, 4, 5, 6]] {
+            let error = fetch(&archive, broken, &sha256, &progress).unwrap_err();
+            assert!(error.starts_with("cannot download"), "{error}");
+        }
         let error = fetch(&archive, &[], &hash(b"other"), &progress).unwrap_err();
         assert!(error.contains("damaged"), "{error}");
     }
