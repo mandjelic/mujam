@@ -3,7 +3,7 @@
 //! Free dictionaries for readers who have none yet. They are not part of the program: each reader downloads
 //! them from the people who made them, with the program curl.
 //!
-//! In the data folder, `starter/ID` has the files of a set and `SOURCE.txt`, which names its makers and its
+//! In the data folder, `starter/ID` has a folder for each file of a set and `SOURCE.txt`, which names its makers and its
 //! licence. A set is there only when it is complete.
 //!
 //! Only dictionaries with a licence that lets everybody copy them belong here. The address of a file must
@@ -12,13 +12,13 @@
 use std::cell::Cell;
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
 
-use flate2::read::GzDecoder;
+use ruzstd::decoding::StreamingDecoder;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -52,7 +52,7 @@ pub struct Source {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Archive {
-    TarGz,
+    TarZstd,
     Zip,
     SevenZip,
 }
@@ -73,13 +73,13 @@ pub const SETS: &[Set] = &[
         files: &[
             Source {
                 name: "Wiktionary",
-                makers: "the authors of Wiktionary, converted by Vuizur",
-                licence: "CC BY-SA 3.0",
-                size: 2_982_353,
-                page: "https://github.com/Vuizur/Wiktionary-Dictionaries",
-                url: "https://raw.githubusercontent.com/Vuizur/Wiktionary-Dictionaries/be0cfb8d614470bc8b9d9006ddff8b921cd5c2e3/Arabic-English%20Wiktionary%20dictionary%20stardict.tar.gz",
-                sha256: "45b41ea6dd05b357a14feed3a964d7dab58a10be73764cb06c2a67483c912861",
-                archive: Archive::TarGz,
+                makers: "the authors of Wiktionary, converted by xxyzz",
+                licence: "CC BY-SA 4.0",
+                size: 5_069_049,
+                page: "https://github.com/xxyzz/wiktionary_stardict",
+                url: "https://github.com/xxyzz/wiktionary_stardict/releases/download/20260329/ar-en.tar.zst",
+                sha256: "0888bd12278b8f6e818cca6850f9119ec7c1f2cedb6dabc5f09a128b12f88b10",
+                archive: Archive::TarZstd,
             },
             Source {
                 name: "Salmoné’s dictionary for learners (1889)",
@@ -183,11 +183,15 @@ fn install_with(
         .map_err(cannot_write)?;
     let files = work.path().join("files");
     fs::create_dir(&files).map_err(cannot_write)?;
-    for source in set.files {
+    for (at, source) in set.files.iter().enumerate() {
         let archive = work.path().join("archive");
         fetch(source, &archive)?;
         check(&archive, source).map_err(|error| format!("cannot use {}: {error}", source.name))?;
-        unpack(&archive, source.archive, &files).map_err(cannot_write)?;
+        // The list of dictionaries begins in the order of the paths, which is that of the set then.
+        let folder = files.join((at + 1).to_string());
+        fs::create_dir(&folder)
+            .and_then(|()| unpack(&archive, source.archive, &folder))
+            .map_err(cannot_write)?;
         fs::remove_file(&archive).map_err(cannot_write)?;
     }
     fs::write(files.join("SOURCE.txt"), credits(set))
@@ -217,7 +221,7 @@ fn download(source: &Source, file: &Path, progress: &dyn Fn(u64)) -> Result<(), 
         // Without the user's own settings for curl.
         .arg("--disable")
         .args(["--fail", "--location", "--silent", "--show-error"])
-        .args(["--proto", "=https"])
+        .args(["--proto", "=https", "--proto-redir", "=https"])
         .args(["--connect-timeout", "20", "--retry", "3"])
         // A connection that has stopped is given up.
         .args(["--speed-limit", "500", "--speed-time", "30"])
@@ -270,8 +274,9 @@ fn check(archive: &Path, source: &Source) -> Result<(), String> {
 fn unpack(archive: &Path, kind: Archive, folder: &Path) -> io::Result<()> {
     let file = File::open(archive)?;
     match kind {
-        Archive::TarGz => {
-            let mut archive = tar::Archive::new(GzDecoder::new(file));
+        Archive::TarZstd => {
+            let content = StreamingDecoder::new(BufReader::new(file)).map_err(io::Error::other)?;
+            let mut archive = tar::Archive::new(content);
             archive.set_preserve_permissions(false);
             archive.unpack(folder)
         }
@@ -286,23 +291,23 @@ fn unpack(archive: &Path, kind: Archive, folder: &Path) -> io::Result<()> {
 mod tests {
     use std::io::{Cursor, Write as _};
 
-    use flate2::write::GzEncoder;
-    use flate2::Compression;
+    use ruzstd::encoding::{compress_to_vec, CompressionLevel};
     use zip::write::SimpleFileOptions;
 
     use super::*;
 
     const FILE: &str = "كتاب.ifo";
 
-    fn tar_gz(folder: &str) -> Vec<u8> {
-        let mut archive = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+    fn tar_zstd(folder: &str) -> Vec<u8> {
+        let mut archive = tar::Builder::new(Vec::new());
         let mut header = tar::Header::new_gnu();
         header.set_size(4);
         header.set_mode(0o644);
         archive
             .append_data(&mut header, format!("{folder}/{FILE}"), &b"text"[..])
             .unwrap();
-        archive.into_inner().unwrap().finish().unwrap()
+        let archive = archive.into_inner().unwrap();
+        compress_to_vec(archive.as_slice(), CompressionLevel::Fastest)
     }
 
     fn zip(folder: &str) -> Vec<u8> {
@@ -344,16 +349,16 @@ mod tests {
     #[test]
     fn a_set_is_unpacked_once_with_its_licences() {
         let data = tempfile::tempdir().unwrap();
-        let (one, two) = (tar_gz("one"), zip("two"));
+        let (one, two) = (tar_zstd("one"), zip("two"));
         let set = set(vec![
-            source(Archive::TarGz, &one),
+            source(Archive::TarZstd, &one),
             source(Archive::Zip, &two),
         ]);
         let fetched = Cell::new(0);
         for _ in 0..2 {
             install_with(data.path(), &set, |source, file| {
                 fetched.set(fetched.get() + 1);
-                let is_first = source.archive == Archive::TarGz;
+                let is_first = source.archive == Archive::TarZstd;
                 let content = if is_first { &one } else { &two };
                 fs::write(file, content).map_err(|error| error.to_string())
             })
@@ -361,7 +366,7 @@ mod tests {
         }
         assert_eq!(fetched.get(), 2);
         let folder = folder(data.path(), &set);
-        for name in ["one", "two"] {
+        for name in ["1/one", "2/two"] {
             let file = folder.join(name).join(FILE);
             assert_eq!(fs::read_to_string(file).unwrap(), "text");
         }
@@ -378,7 +383,7 @@ mod tests {
         let good = zip("one");
         let set = set(vec![
             source(Archive::Zip, &good),
-            source(Archive::TarGz, b"expected"),
+            source(Archive::TarZstd, b"expected"),
         ]);
         let answers = [
             (Ok(b"other"), "damaged"),

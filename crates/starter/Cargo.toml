@@ -10,7 +10,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-flate2 = { version = "1.2.0", default-features = false, features = ["zlib-rs"] }
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
 serde.workspace = true
 sevenz-rust2 = { version = "0.30", default-features = false, features = ["util"] }
 sha2.workspace = true

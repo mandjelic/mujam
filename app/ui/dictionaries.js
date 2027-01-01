@@ -74,7 +74,7 @@ async function drawStarters() {
 async function downloadStarter(set) {
   const note = find('starter-note');
   downloading = set.id;
-  note.textContent = `Downloading ${set.name}…`;
+  note.textContent = 'Downloading…';
   await drawStarters();
   try {
     say(await ask('download_starter_set', { id: set.id }));

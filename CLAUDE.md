@@ -32,6 +32,9 @@ To see what real dictionaries give for a word, with a data folder that has `morp
   HTML, `html.rs` makes it safe and rewrites its addresses, and `fit.rs` chooses the articles that are about the clicked
   reading. The readers never write, and a broken dictionary must give an error, not a panic.
 - `crates/database`: downloads the Arabic morphology database and compiles it with the engine.
+- `crates/starter`: the free dictionaries that a beginner can download, in sets. It runs curl, checks the sha256 and unpacks
+  into `starter/ID` of the data folder, which then is a folder of the library like any other. Only dictionaries whose licence
+  allows copying belong there. `cargo test -p starter -- --ignored` downloads them all.
 - `crates/anki`: makes a note out of a card and sends it to AnkiConnect, and creates the note type and the deck.
 - `crates/mpv`: installs the mpv add-on mpvacious with a profile that sends subtitles to this program, and undoes that.
 - `app/src-tauri`: the program `mujam`. `commands.rs` has all that the page can ask for, `state.rs` what stays open, and
