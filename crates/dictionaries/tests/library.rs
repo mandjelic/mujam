@@ -148,6 +148,22 @@ fn the_user_switches_and_orders_the_dictionaries() {
     assert_eq!(names(&library), ["c", "a", "b", "0"]);
 }
 
+#[test]
+fn a_choice_during_a_scan_is_kept() {
+    let place = Place::new();
+    place.dsl("a.dsl", "a", "كتب\n\ta\n");
+    place.dsl("b.dsl", "b", "كتب\n\tb\n");
+    let library = place.library();
+    let ids: Vec<String> = library.list().into_iter().map(|info| info.id).collect();
+    let choose = |_| {
+        library.set_enabled(&ids[0], false).unwrap();
+        library.set_order(&[&ids[1]]).unwrap();
+    };
+    library.scan(&[place.books()], &choose).unwrap();
+    assert_eq!(names(&library), ["b", "a"]);
+    assert_eq!(short(library.search("كتب")), expected(&[("b", true)]));
+}
+
 fn index_files(place: &Place) -> Vec<String> {
     let files = fs::read_dir(place.data().join("dictionaries")).unwrap();
     let names = files.map(|file| file.unwrap().file_name().into_string().unwrap());

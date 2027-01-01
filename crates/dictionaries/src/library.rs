@@ -178,6 +178,8 @@ pub struct Library {
     state: RwLock<Arc<State>>,
     /// Held while something is changed, so that no change is lost.
     changing: Mutex<()>,
+    /// Held during a scan. Another one waits, but the user can go on switching and ordering.
+    scanning: Mutex<()>,
 }
 
 impl Library {
@@ -200,6 +202,7 @@ impl Library {
             folder,
             state: RwLock::new(Arc::new(state)),
             changing: Mutex::new(()),
+            scanning: Mutex::new(()),
         })
     }
 
@@ -264,12 +267,8 @@ impl Library {
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, ()> {
-        self.changing.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     fn change(&self, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
-        let _lock = self.lock();
+        let _lock = lock(&self.changing);
         let mut settings = self.state().settings.clone();
         change(&mut settings);
         self.replace(settings)
@@ -297,7 +296,7 @@ impl Library {
         folders: &[PathBuf],
         progress: &(dyn Fn(Progress) + Sync),
     ) -> Result<(), String> {
-        let _lock = self.lock();
+        let _lock = lock(&self.scanning);
         let mut settings = Settings {
             folders: folders.to_vec(),
             dictionaries: find(folders, &self.state().settings.dictionaries),
@@ -305,12 +304,7 @@ impl Library {
         let total = settings.dictionaries.len();
         let done = AtomicUsize::new(0);
         let records = Mutex::new(settings.dictionaries.iter_mut());
-        let next = || {
-            records
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .next()
-        };
+        let next = || lock(&records).next();
         let work = || {
             while let Some(record) = next() {
                 if record.error.is_none() {
@@ -329,6 +323,11 @@ impl Library {
                 scope.spawn(work);
             }
         });
+        let _lock = lock(&self.changing);
+        keep_choices(
+            &mut settings.dictionaries,
+            &self.state().settings.dictionaries,
+        );
         self.replace(settings)?;
         self.delete_old_files();
         Ok(())
@@ -372,7 +371,12 @@ fn hash(text: &str) -> String {
     format!("{:016x}", u64::from_be_bytes(*start))
 }
 
-/// The dictionaries in the folders. The ones that were known before come first, in the old order.
+/// The value is right also after a panic: nothing leaves it half changed.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The dictionaries in the folders.
 fn find(folders: &[PathBuf], old: &[Record]) -> Vec<Record> {
     let mut found: Vec<Record> = Vec::new();
     let mut seen = HashSet::new();
@@ -405,9 +409,8 @@ fn find(folders: &[PathBuf], old: &[Record]) -> Vec<Record> {
             if found.iter().any(|record| record.id == id) {
                 id = hash(&path.to_string_lossy());
             }
-            let old = old.iter().find(|record| record.id == id);
             found.push(Record {
-                enabled: old.is_none_or(|old| old.enabled),
+                enabled: true,
                 id,
                 path,
                 format,
@@ -416,9 +419,17 @@ fn find(folders: &[PathBuf], old: &[Record]) -> Vec<Record> {
             });
         }
     }
-    let place = |record: &Record| old.iter().position(|old| old.id == record.id);
-    found.sort_by_key(|record| place(record).unwrap_or(usize::MAX));
     found
+}
+
+/// Takes over what the user has chosen for the dictionaries that were known before. They come first, in
+/// the old order.
+fn keep_choices(found: &mut [Record], old: &[Record]) {
+    let place = |record: &Record| old.iter().position(|old| old.id == record.id);
+    for record in found.iter_mut() {
+        record.enabled = place(record).is_none_or(|at| old[at].enabled);
+    }
+    found.sort_by_key(|record| place(record).unwrap_or(usize::MAX));
 }
 
 fn dictionaries_in(folder: &Path, depth: usize, found: &mut Vec<(PathBuf, Format)>) {
