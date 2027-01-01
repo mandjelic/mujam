@@ -69,7 +69,7 @@ async function checkVideo() {
   try {
     const checks = await ask('check_video');
     find('video-checks').replaceChildren(...checks.map(({ name, ok, advice }) => make('li', {},
-      make('span', { class: ok ? 'mark' : 'mark bad' }, ok ? 'Ready' : 'Missing'),
+      make('span', { class: ok ? 'mark' : 'mark bad' }, ok ? 'Ready' : 'Not ready'),
       make('span', { class: 'name' }, name, ...(advice ? [make('small', {}, `${advice}.`)] : [])))));
   } catch (error) {
     show('video-problem', sentence(error));
@@ -88,6 +88,7 @@ async function plan(button, command, details, title, go, done) {
       find('video-steps').replaceChildren(...steps.map(step => make('li', {}, step)));
       find('video-go').textContent = go;
       find('video-plan').hidden = false;
+      find('video-plan').scrollIntoView({ block: 'nearest' });
       find('video-go').onclick = event => busy(event.currentTarget, async () => {
         try {
           await ask(command, { ...details, preview: false });
