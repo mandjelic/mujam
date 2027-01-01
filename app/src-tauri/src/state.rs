@@ -14,13 +14,13 @@ use crate::settings::{self, Settings};
 pub struct State {
     pub data_dir: PathBuf,
     settings_file: PathBuf,
-    /// The error says what is wrong in the file. Then it must not be overwritten with defaults.
-    settings: Mutex<Result<Settings, String>>,
     /// `None` until the Arabic database is there.
     morph: RwLock<Option<Arc<Morph>>>,
     pub library: Library,
     /// A sentence from the command line that the page has not fetched yet.
     arrived: Mutex<Option<String>>,
+    /// Held while the list of folders is changed and read.
+    folders: Mutex<()>,
 }
 
 // A panic in another command leaves these values as they were before or after a change, because each of
@@ -34,11 +34,11 @@ impl State {
         let data_dir = paths::data()?;
         let settings_file = paths::config()?.join(settings::FILE_NAME);
         let state = State {
-            settings: Mutex::new(Settings::read(&settings_file)),
             settings_file,
             morph: RwLock::new(None),
             library: Library::open(&data_dir)?,
             arrived: Mutex::new(sentence),
+            folders: Mutex::new(()),
             data_dir,
         };
         // A missing or damaged database is no reason not to open the window. It is asked for there.
@@ -58,17 +58,23 @@ impl State {
         morph.as_ref().map(Arc::clone)
     }
 
-    pub fn settings(&self) -> Result<Settings, String> {
-        lock(&self.settings).clone()
+    /// Held from reading the list of folders until the changed list is saved, so that no change is lost.
+    pub fn lock_folders(&self) -> MutexGuard<'_, ()> {
+        lock(&self.folders)
     }
 
-    pub fn save_settings(&self, new: Settings) -> Result<(), String> {
-        let mut settings = lock(&self.settings);
-        // The reader may have repaired the file, or may have edited it in the meantime.
-        Settings::read(&self.settings_file)?;
-        new.write(&self.settings_file)?;
-        *settings = Ok(new);
-        Ok(())
+    /// The settings as they are in the file now, because the reader can edit it at any time.
+    pub fn settings(&self) -> Result<Settings, String> {
+        Settings::read(&self.settings_file)
+    }
+
+    /// Saves what the page has fields for. A file with an error is not written over.
+    pub fn save_anki(&self, anki: anki::Settings) -> Result<(), String> {
+        let settings = Settings {
+            anki,
+            ..self.settings()?
+        };
+        settings.write(&self.settings_file)
     }
 
     pub fn set_arrived(&self, sentence: String) {

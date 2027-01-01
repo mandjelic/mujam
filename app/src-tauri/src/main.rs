@@ -37,7 +37,16 @@ fn main() -> ExitCode {
     }
     match run(arguments.sentence) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => arguments::say(&format!("{message}\n"), ExitCode::FAILURE),
+        Err(message) => {
+            // Nobody sees what a program for Windows prints.
+            #[cfg(windows)]
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("Mujam")
+                .set_description(&message)
+                .show();
+            arguments::say(&format!("{message}\n"), ExitCode::FAILURE)
+        }
     }
 }
 
@@ -79,6 +88,7 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::read_sentence,
             commands::look_up_word,
             commands::search,
+            commands::belongs,
             commands::suggest,
             commands::dictionaries,
             commands::add_folder,

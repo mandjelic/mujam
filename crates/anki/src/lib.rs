@@ -36,7 +36,11 @@ fn save_with(settings: &Settings, card: &Card, ask: Ask<'_>) -> Result<u64, Fail
             "click a word of the sentence first".into(),
         ));
     }
-    collection::prepare_with(settings, false, ask)?;
+    // Whatever became of the checks, the card itself is not there yet.
+    collection::prepare_with(settings, false, ask).map_err(|failure| match failure {
+        Failure::NoAnswer(message) => Failure::NotSent(message),
+        other => other,
+    })?;
     let note = json!({ "note": card.note(settings) });
     match ask("addNote", note)?.as_u64() {
         Some(id) => Ok(id),
@@ -125,8 +129,13 @@ mod tests {
                 }
                 Ok(ready(action))
             });
-            assert_eq!(result, Err(Failure::NoAnswer("timed out".into())));
-            assert_eq!(added, usize::from(failing == "addNote"), "{failing}");
+            let message = "timed out".to_string();
+            // Only the note itself can be in the collection without an answer.
+            let (expected, sent) = match failing {
+                "addNote" => (Failure::NoAnswer(message), 1),
+                _ => (Failure::NotSent(message), 0),
+            };
+            assert_eq!((result, added), (Err(expected), sent), "{failing}");
         }
     }
 }

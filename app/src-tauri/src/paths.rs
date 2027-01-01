@@ -26,12 +26,12 @@ fn folder(variable: &str, usual: Option<PathBuf>) -> Result<PathBuf, String> {
 }
 
 /// The program as others have to start it. An AppImage is unpacked into another folder at every start, so
-/// there it is the image itself.
+/// there it is the image itself. The variables can also come from another AppImage that has started this one.
 pub fn program() -> Result<PathBuf, String> {
-    if let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from) {
-        if image.is_file() {
-            return Ok(image);
-        }
+    let program = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
+    let variable = |name| std::env::var_os(name).map(PathBuf::from);
+    match (variable("APPIMAGE"), variable("APPDIR")) {
+        (Some(image), Some(folder)) if program.starts_with(&folder) && image.is_file() => Ok(image),
+        _ => Ok(program),
     }
-    std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))
 }

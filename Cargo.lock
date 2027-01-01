@@ -2093,6 +2093,7 @@ dependencies = [
  "lexopt",
  "mpv",
  "percent-encoding",
+ "rfd",
  "rustix",
  "serde",
  "tauri",

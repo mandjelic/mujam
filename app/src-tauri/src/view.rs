@@ -120,11 +120,27 @@ pub fn word(word: &Word, asked: Option<usize>) -> WordView {
     }
 }
 
+/// Whether a text is another spelling of this word: as it stands in the sentence, its dictionary form or one of
+/// its roots.
+pub fn belongs(word: &Word, asked: Option<usize>, text: &str) -> bool {
+    let key = text::skeleton(text.trim());
+    if key.is_empty() {
+        return false;
+    }
+    let of_reading = |at: usize| {
+        word.analyzed.readings[at].key == key
+            || word.root_spellings(at).iter().any(|root| *root == key)
+    };
+    text::lookup_key(word.analyzed.token) == key || active(word, asked).is_some_and(of_reading)
+}
+
 /// The card for a word. `marked` is its sentence and `definition` the text that the reader has chosen.
+/// `is_in_text` says that it is a word of the field and not one out of an entry.
 pub fn card(
     word: &Word,
     asked: Option<usize>,
     marked: String,
+    is_in_text: bool,
     definition: &str,
 ) -> Result<anki::Card, String> {
     let definition = anki::definition(definition);
@@ -141,8 +157,8 @@ pub fn card(
     };
     let reading = &word.analyzed.readings[at];
     let mut info = reading.label.clone();
-    // The parts explain the word in the sentence, so they are not for a word without one.
-    if reading.parts > 1 && !marked.is_empty() {
+    // The parts explain the word that the reader has met.
+    if reading.parts > 1 && is_in_text {
         info.push_str(&format!(" · {}", reading.seg));
     }
     Ok(anki::Card {
@@ -209,7 +225,7 @@ mod tests {
         with("كتاب الطلاب", |pieces| {
             let analysed = pieces[2].word.as_ref().unwrap();
             let marked = anki::marked_sentence(pieces.iter().map(|piece| piece.token.text), 2);
-            let card = card(analysed, None, marked, "a student\n").unwrap();
+            let card = card(analysed, None, marked, true, "a student\n").unwrap();
             assert_eq!(card.word, "طالِب");
             assert_eq!(card.sentence, "كتاب <b>الطلاب</b>");
             assert_eq!(card.definition, "a student");
@@ -219,11 +235,38 @@ mod tests {
     }
 
     #[test]
+    fn a_root_belongs_to_its_word() {
+        with("قرأ الطلاب", |pieces| {
+            let word = pieces[2].word.as_ref().unwrap();
+            for text in ["طالِب", "طلب", "الطلاب", "الطُّلَّاب"] {
+                assert!(belongs(word, None, text), "{text}");
+            }
+            for text in ["كتاب", "", "student"] {
+                assert!(!belongs(word, None, text), "{text}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_single_word_has_its_parts_on_the_card() {
+        with("الطلاب", |pieces| {
+            let word = pieces[0].word.as_ref().unwrap();
+            let info = |is_in_text| {
+                card(word, None, String::new(), is_in_text, "")
+                    .unwrap()
+                    .info
+            };
+            assert!(info(true).contains("ال + "));
+            assert!(!info(false).contains("ال + "));
+        });
+    }
+
+    #[test]
     fn an_unknown_word_needs_a_definition() {
         with("ژژژ كتاب", |pieces| {
             let analysed = pieces[0].word.as_ref().unwrap();
-            assert!(card(analysed, None, String::new(), " ").is_err());
-            let card = card(analysed, None, String::new(), "a noise").unwrap();
+            assert!(card(analysed, None, String::new(), true, " ").is_err());
+            let card = card(analysed, None, String::new(), true, "a noise").unwrap();
             assert_eq!((&*card.word, &*card.definition), ("ژژژ", "a noise"));
         });
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! What the page can ask for. Every command runs on its own thread, so the window stays alive meanwhile.
+//! What the page can ask for. No command runs on the thread of the window. The few threads that Tauri has for
+//! commands are for short ones, so all that waits for a disk, the network or the reader uses `waiting`.
 
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -35,6 +36,14 @@ fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
             text.unwrap_or("there is no message")
         ))
     })
+}
+
+/// Runs work that can take long on a thread that nothing else waits for.
+async fn waiting<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let done = tauri::async_runtime::spawn_blocking(move || guarded(work));
+    done.await.unwrap_or_else(|e| Err(e.to_string()))
 }
 
 fn morph(state: &State) -> Result<Arc<Morph>, String> {
@@ -164,16 +173,31 @@ pub fn search(state: App, text: &str) -> Result<Found, String> {
     guarded(|| {
         let text = view::one_line(text);
         let library = &state.library;
+        let mut found = library.search(&text);
         let word = match (state.morph(), view::only_word(&text)) {
             (Some(morph), Some(word)) => {
                 let word = Word::new(&morph, &library.headwords(), word);
+                // An inflected word is no headword, but its dictionary form is.
+                if let (true, Some(reading)) = (found.is_empty(), word.chosen) {
+                    found = library.lookup(&word, reading);
+                }
                 Some(view::word(&word, None))
             }
             _ => None,
         };
         Ok(Found {
             word,
-            entries: entries(library.search(&text)),
+            entries: entries(found),
+        })
+    })
+}
+
+/// Whether a text is only another spelling of a word: its dictionary form or its root.
+#[tauri::command(async)]
+pub fn belongs(state: App, target: Target, text: &str) -> Result<bool, String> {
+    guarded(|| {
+        target.with_word(&state, |word, _| {
+            Ok(view::belongs(word, target.reading, text))
         })
     })
 }
@@ -192,13 +216,17 @@ pub fn settings(state: App) -> Result<Settings, String> {
 #[tauri::command(async)]
 pub fn save_settings(state: App, settings: Settings) -> Result<(), String> {
     settings.anki.check()?;
-    state.save_settings(settings)
+    state.save_anki(settings.anki)
 }
 
 /// Checks the open Anki profile, and creates the deck and the note type when `create` is set.
-#[tauri::command(async)]
-pub fn prepare_anki(state: App, create: bool) -> Result<anki::Prepared, String> {
-    anki::prepare(&state.settings()?.anki, !create).map_err(|e| e.to_string())
+#[tauri::command]
+pub async fn prepare_anki(app: AppHandle, create: bool) -> Result<anki::Prepared, String> {
+    waiting(move || {
+        let settings = app.state::<State>().settings()?.anki;
+        anki::prepare(&settings, !create).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -218,40 +246,69 @@ fn recording(state: &State, address: &str) -> Option<anki::Recording> {
 }
 
 /// Saves the card and returns the id of its note.
-#[tauri::command(async)]
-pub fn save_card(state: App, card: CardRequest) -> Result<u64, String> {
-    guarded(|| {
+#[tauri::command]
+pub async fn save_card(app: AppHandle, card: CardRequest) -> Result<u64, String> {
+    waiting(move || {
+        let state = app.state::<State>();
         let settings = state.settings()?.anki;
         let mut made = card.target.with_word(&state, |word, marked| {
-            view::card(word, card.target.reading, marked, &card.definition)
+            let is_in_text = card.target.place.is_some();
+            view::card(
+                word,
+                card.target.reading,
+                marked,
+                is_in_text,
+                &card.definition,
+            )
         })?;
         let sound = card.sound.as_deref();
         made.recording = sound.and_then(|address| recording(&state, address));
         anki::save(&settings, &made).map_err(|e| e.to_string())
     })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn show_card(state: App, note: u64) -> Result<(), String> {
-    anki::show(&state.settings()?.anki, note).map_err(|e| e.to_string())
+#[tauri::command]
+pub async fn show_card(app: AppHandle, note: u64) -> Result<(), String> {
+    waiting(move || {
+        let settings = app.state::<State>().settings()?.anki;
+        anki::show(&settings, note).map_err(|e| e.to_string())
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn check_video(state: App) -> Result<Vec<mpv::Check>, String> {
-    mpv::check(&video::options(&state, &state.settings()?, false)?)
+#[tauri::command]
+pub async fn check_video(app: AppHandle) -> Result<Vec<mpv::Check>, String> {
+    waiting(move || {
+        let state = app.state::<State>();
+        mpv::check(&video::options(&state, &state.settings()?, false)?)
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn set_up_video(state: App, activate: bool, preview: bool) -> Result<Vec<String>, String> {
-    let settings = state.settings()?;
-    let options = video::options(&state, &settings, activate)?;
-    mpv::set_up(&options, &settings.anki, preview)
+#[tauri::command]
+pub async fn set_up_video(
+    app: AppHandle,
+    activate: bool,
+    preview: bool,
+) -> Result<Vec<String>, String> {
+    waiting(move || {
+        let state = app.state::<State>();
+        let settings = state.settings()?;
+        let options = video::options(&state, &settings, activate)?;
+        mpv::set_up(&options, &settings.anki, preview)
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn undo_video(state: App, preview: bool) -> Result<Vec<String>, String> {
-    let options = video::options(&state, &state.settings()?, false)?;
-    mpv::undo(&options.record, preview)
+#[tauri::command]
+pub async fn undo_video(app: AppHandle, preview: bool) -> Result<Vec<String>, String> {
+    waiting(move || {
+        let state = app.state::<State>();
+        let options = video::options(&state, &state.settings()?, false)?;
+        mpv::undo(&options.record, preview)
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -271,20 +328,25 @@ pub fn dictionaries(state: App) -> Listing {
     }
 }
 
-#[tauri::command(async)]
-pub fn set_enabled(state: App, id: &str, enabled: bool) -> Result<(), String> {
-    state.library.set_enabled(id, enabled)
+// These two wait for a scan that is running.
+#[tauri::command]
+pub async fn set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+    waiting(move || app.state::<State>().library.set_enabled(&id, enabled)).await
 }
 
-#[tauri::command(async)]
-pub fn set_order(state: App, ids: Vec<String>) -> Result<(), String> {
-    state.library.set_order(&ids)
+#[tauri::command]
+pub async fn set_order(app: AppHandle, ids: Vec<String>) -> Result<(), String> {
+    waiting(move || app.state::<State>().library.set_order(&ids)).await
 }
 
-/// Reads the folders and says what was found.
-fn read_folders(app: &AppHandle, folders: &[PathBuf]) -> Result<String, String> {
-    let library = &app.state::<State>().library;
-    library.scan(folders, &|progress| {
+/// Changes the list of folders, reads them and says what was found.
+fn read_folders(app: &AppHandle, change: impl FnOnce(&mut Vec<PathBuf>)) -> Result<String, String> {
+    let state = app.state::<State>();
+    let library = &state.library;
+    let _one_at_a_time = state.lock_folders();
+    let mut folders = library.folders();
+    change(&mut folders);
+    library.scan(&folders, &|progress| {
         // The list is drawn again at the end in any case.
         let _ = app.emit("scan-progress", progress);
     })?;
@@ -305,51 +367,56 @@ fn read_folders(app: &AppHandle, folders: &[PathBuf]) -> Result<String, String> 
 /// Looks for changed dictionaries while the window is open already.
 pub fn scan_at_start(app: AppHandle) {
     std::thread::spawn(move || {
-        let library = &app.state::<State>().library;
+        let state = app.state::<State>();
+        let library = &state.library;
+        let _one_at_a_time = state.lock_folders();
         let before = library.list();
-        let folders = library.folders();
         // An error shows again when the reader looks for changes.
-        if library.scan(&folders, &|_| ()).is_ok() && library.list() != before {
+        if library.scan(&library.folders(), &|_| ()).is_ok() && library.list() != before {
             let _ = app.emit("dictionaries-changed", ());
         }
     });
 }
 
-#[tauri::command(async)]
-pub fn scan(app: AppHandle) -> Result<String, String> {
-    let folders = app.state::<State>().library.folders();
-    read_folders(&app, &folders)
+#[tauri::command]
+pub async fn scan(app: AppHandle) -> Result<String, String> {
+    waiting(move || read_folders(&app, |_| ())).await
 }
 
 /// Asks for a folder and reads it. `None` when the reader has chosen none.
-#[tauri::command(async)]
-pub fn add_folder(app: AppHandle) -> Result<Option<String>, String> {
-    let dialog = app.dialog().file().set_title("Folder with dictionaries");
-    let Some(folder) = dialog.blocking_pick_folder() else {
-        return Ok(None);
-    };
-    let folder = folder.into_path().map_err(|e| e.to_string())?;
-    let mut folders = app.state::<State>().library.folders();
-    if !folders.contains(&folder) {
-        folders.push(folder);
-    }
-    read_folders(&app, &folders).map(Some)
+#[tauri::command]
+pub async fn add_folder(app: AppHandle) -> Result<Option<String>, String> {
+    waiting(move || {
+        let dialog = app.dialog().file().set_title("Folder with dictionaries");
+        let Some(folder) = dialog.blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let folder = folder.into_path().map_err(|e| e.to_string())?;
+        let add = |folders: &mut Vec<PathBuf>| {
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        };
+        read_folders(&app, add).map(Some)
+    })
+    .await
 }
 
 /// Takes a folder off the list. The files in it stay as they are.
-#[tauri::command(async)]
-pub fn remove_folder(app: AppHandle, path: PathBuf) -> Result<String, String> {
-    let mut folders = app.state::<State>().library.folders();
-    folders.retain(|folder| *folder != path);
-    read_folders(&app, &folders)
+#[tauri::command]
+pub async fn remove_folder(app: AppHandle, path: PathBuf) -> Result<String, String> {
+    waiting(move || read_folders(&app, |folders| folders.retain(|folder| *folder != path))).await
 }
 
 /// Downloads and compiles the Arabic database.
-#[tauri::command(async)]
-pub fn download_database(app: AppHandle) -> Result<(), String> {
-    let state = app.state::<State>();
-    database::install(&state.data_dir, &|progress| {
-        let _ = app.emit("download-progress", progress);
-    })?;
-    state.open_database()
+#[tauri::command]
+pub async fn download_database(app: AppHandle) -> Result<(), String> {
+    waiting(move || {
+        let state = app.state::<State>();
+        database::install(&state.data_dir, &|progress| {
+            let _ = app.emit("download-progress", progress);
+        })?;
+        state.open_database()
+    })
+    .await
 }

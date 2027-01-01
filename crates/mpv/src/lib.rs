@@ -53,6 +53,15 @@ struct Record {
     original: Option<String>,
     registered: Option<String>,
     plugin: Option<player::Files>,
+    /// Earlier texts of this program. One of them is still in its file when a set-up was broken off.
+    #[serde(default)]
+    replaced: Vec<String>,
+}
+
+impl Record {
+    fn has_replaced(&self, text: Option<&str>) -> bool {
+        text.is_some_and(|text| self.replaced.iter().any(|old| old == text))
+    }
 }
 
 fn message(path: &Path) -> impl Fn(io::Error) -> String + '_ {
@@ -227,7 +236,11 @@ pub fn set_up(
     let old_list = read(&list)?;
     let new_list = register(old_list.as_deref(), has_base(&root), options.activate)?;
     let list_changes = old_list.as_deref() != Some(&new_list);
-    let was_edited = record.registered.is_some() && record.registered != old_list;
+    // A set-up that was broken off leaves the texts that were there before it.
+    let was_edited = record.registered.is_some()
+        && record.registered != old_list
+        && record.original != old_list
+        && !record.has_replaced(old_list.as_deref());
     if list_changes && (list.is_symlink() || was_edited) {
         return Err(format!(
             "{} is a link or was changed after the last set-up. Add the profile {NAME} there yourself",
@@ -239,7 +252,9 @@ pub fn set_up(
     // the reader has edited stays.
     let file = root.join(PROFILE);
     let old_profile = read(&file)?;
-    let is_own = old_profile.is_none() || old_profile == record.profile;
+    let is_own = old_profile.is_none()
+        || old_profile == record.profile
+        || record.has_replaced(old_profile.as_deref());
     let new_profile = profile(anki, &options.program)?;
     let profile_changes = is_own && old_profile.as_ref() != Some(&new_profile);
 
@@ -277,12 +292,14 @@ pub fn set_up(
         None
     };
     if profile_changes {
+        record.replaced.extend(record.profile.take());
         record.profile = Some(new_profile.clone());
     }
     if list_changes {
         if record.registered.is_none() {
             record.original.clone_from(&old_list);
         }
+        record.replaced.extend(record.registered.take());
         record.registered = Some(new_list.clone());
     }
     // This comes before the changes. `undo` also accepts a step that was not done.
@@ -309,23 +326,23 @@ pub fn undo(record_file: &Path, preview: bool) -> Result<Vec<String>, String> {
     let mut report = Vec::new();
     let mut changes = Vec::new();
     for (name, written, original) in [
-        (LIST, record.registered, record.original),
-        (PROFILE, record.profile, None),
+        (LIST, &record.registered, &record.original),
+        (PROFILE, &record.profile, &None),
     ] {
-        let Some(written) = written else { continue };
         let path = record.root.join(name);
         let current = read(&path)?;
-        if current == original {
+        if written.is_none() || current == *original {
             continue;
         }
-        if path.is_symlink() || current.as_ref() != Some(&written) {
+        let is_own = current == *written || record.has_replaced(current.as_deref());
+        if path.is_symlink() || !is_own {
             return Err(format!(
                 "{} was changed after the set-up, so nothing was undone",
                 path.display()
             ));
         }
         report.push(format!("Undo the changes to {}", path.display()));
-        changes.push((path, written, original));
+        changes.push((path, current, original));
     }
     let plugin = record.root.join(PLUGIN);
     let removes_plugin =
@@ -340,8 +357,8 @@ pub fn undo(record_file: &Path, preview: bool) -> Result<Vec<String>, String> {
     if preview {
         return Ok(report);
     }
-    for (path, written, original) in changes {
-        write(&path, Some(&written), original.as_deref())?;
+    for (path, current, original) in changes {
+        write(&path, current.as_deref(), original.as_deref())?;
     }
     if removes_plugin {
         fs::remove_dir_all(&plugin).map_err(message(&plugin))?;
@@ -352,12 +369,12 @@ pub fn undo(record_file: &Path, preview: bool) -> Result<Vec<String>, String> {
 
 /// Checks what the subtitles need. It starts mpv for a moment, to ask for its version and encoders.
 pub fn check(options: &Options) -> Result<Vec<Check>, String> {
-    let record = read_record(&options.record)?;
+    let record = read_record(&options.record)?.unwrap_or_default();
     let mpv = player::locate(options.mpv.as_deref())?;
-    let root = match (&options.config_dir, record) {
-        (Some(folder), _) => folder.clone(),
-        (None, Some(record)) => record.root,
-        (None, None) => player::config(mpv.as_deref())?,
+    let root = match &options.config_dir {
+        Some(folder) => folder.clone(),
+        None if record.profile.is_some() => record.root.clone(),
+        None => player::config(mpv.as_deref())?,
     };
     let list = read(&root.join(LIST))?.unwrap_or_default();
     let names = |key: &str| -> Vec<String> {
@@ -366,6 +383,7 @@ pub fn check(options: &Options) -> Result<Vec<Check>, String> {
             .unwrap_or_default()
     };
     let text = read(&root.join(PROFILE))?;
+    let is_own = text == record.profile || record.has_replaced(text.as_deref());
     let program = options.program.display().to_string();
     let starts_this = text.as_ref().is_some_and(|text| {
         text.lines()
@@ -393,7 +411,12 @@ pub fn check(options: &Options) -> Result<Vec<Check>, String> {
         add(
             "Subtitles open in this mujam",
             starts_this,
-            "The profile starts another program. Set up the subtitles again",
+            if is_own {
+                "The profile starts another program. Set up the subtitles again"
+            } else {
+                "The profile starts another program. You have edited it, so the set-up keeps it. \
+                 Change autoclip_custom_args in mujam.conf yourself"
+            },
         );
     }
     add(

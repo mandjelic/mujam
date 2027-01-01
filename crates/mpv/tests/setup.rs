@@ -76,6 +76,31 @@ fn other_profiles_survive_the_set_up_and_its_undo() {
     assert!(plugin.exists());
 }
 
+/// The disk can be full or the program can end between the record and the files.
+#[test]
+fn a_set_up_that_was_broken_off_can_be_repeated_and_undone() {
+    let mut home = Home::new();
+    let list = "profiles=subs2srs,Japanese\nactive=Japanese\n";
+    fs::write(home.file("subs2srs_profiles.conf"), list).unwrap();
+    home.set_up(false).unwrap();
+    let files = ["mujam.conf", "subs2srs_profiles.conf"].map(|name| home.file(name));
+    let before = files.each_ref().map(|file| fs::read(file).unwrap());
+    home.options.program = home.folder.path().join("moved/mujam");
+    home.options.activate = true;
+    let change_and_break_off = || {
+        home.set_up(false).unwrap();
+        for (file, text) in files.iter().zip(&before) {
+            assert_ne!(&fs::read(file).unwrap(), text);
+            fs::write(file, text).unwrap();
+        }
+    };
+    change_and_break_off();
+    change_and_break_off();
+    undo(&home.options.record, false).unwrap();
+    assert!(!files[0].exists());
+    assert_eq!(fs::read_to_string(&files[1]).unwrap(), list);
+}
+
 /// An update can move the program, and the reader can choose another deck.
 #[test]
 fn a_new_set_up_renews_its_own_profile_but_not_an_edited_one() {

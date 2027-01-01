@@ -21,7 +21,7 @@ const IN_PAGE: &str = if cfg!(windows) {
     "mujam://localhost/"
 };
 
-/// The HTML of an entry with addresses that the web view can load.
+/// The HTML of an entry, or a stylesheet, with addresses that the web view can load.
 pub fn for_page(html: &str) -> String {
     KINDS.iter().fold(html.to_string(), |html, kind| {
         html.replace(&format!("mujam://{kind}/"), &format!("{IN_PAGE}{kind}/"))
@@ -52,6 +52,10 @@ pub fn path_of(address: &str) -> Option<&str> {
 pub fn answer(state: &State, path: &str) -> Response<Vec<u8>> {
     let found = place(path).and_then(|(id, file)| state.library.resource(&id, &file));
     let (status, mime, bytes) = match found {
+        Some((bytes, mime @ "text/css")) => {
+            let css = for_page(&String::from_utf8_lossy(&bytes));
+            (StatusCode::OK, mime, css.into_bytes())
+        }
         Some((bytes, mime)) => (StatusCode::OK, mime, bytes),
         None => (StatusCode::NOT_FOUND, "text/plain", Vec::new()),
     };
