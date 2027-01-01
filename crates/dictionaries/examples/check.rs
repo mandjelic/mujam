@@ -1,83 +1,75 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Reads every dictionary in a folder and says what is in it:
-//! `cargo run --release -p dictionaries --example check -- FOLDER`
+//! Scans a folder with dictionaries into a data folder that has `morph.idx`, and looks words up. Each
+//! word can name the reading by its place: `كتاب:1`.
+//! `cargo run --release -p dictionaries --example check -- DATA FOLDER WORD…`
 
-use std::collections::HashSet;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use dictionaries::dsl::Dsl;
-use dictionaries::mdict::Mdict;
-use dictionaries::reader::{Article, Reader};
-use dictionaries::stardict::StarDict;
+use arabic::morph::Morph;
+use arabic::resolve::Word;
+use dictionaries::library::Library;
 
-fn files(folder: &Path, found: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            files(&path, found);
-        } else {
-            found.push(path);
+fn main() -> Result<(), String> {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let [data, folder, words @ ..] = arguments.as_slice() else {
+        return Err("give a data folder, a folder with dictionaries, and words".to_string());
+    };
+    check(Path::new(data), PathBuf::from(folder), words).map_err(|error| error.to_string())
+}
+
+fn check(data: &Path, folder: PathBuf, words: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut out = io::stdout().lock();
+    let start = Instant::now();
+    let library = Library::open(data)?;
+    writeln!(out, "opened in {} ms", start.elapsed().as_millis())?;
+    let start = Instant::now();
+    library.scan(&[folder], &|_| {})?;
+    writeln!(out, "scanned in {} ms", start.elapsed().as_millis())?;
+    let list = library.list();
+    for info in &list {
+        let error = info.error.as_deref().unwrap_or_default();
+        writeln!(out, "{} {} {} {error}", info.id, info.headwords, info.name)?;
+    }
+    let morph = Morph::open(&data.join(arabic::morph::FILE_NAME))?;
+    let headwords = library.headwords();
+    for word in words {
+        let (word, reading) = word.split_once(':').unwrap_or((word, "0"));
+        let start = Instant::now();
+        let word = Word::new(&morph, &headwords, word);
+        let reading: usize = reading.parse()?;
+        for (at, reading) in word.analyzed.readings.iter().enumerate() {
+            writeln!(
+                out,
+                "  {at} {} {} {}",
+                reading.lemma, reading.pos, reading.gloss
+            )?;
+        }
+        let entries = library.lookup(&word, reading);
+        writeln!(
+            out,
+            "{}: {} ms",
+            word.analyzed.token,
+            start.elapsed().as_millis()
+        )?;
+        for entry in entries {
+            let name = list.iter().find(|info| info.id == entry.dictionary);
+            let name: String = name
+                .map_or("", |info| &info.name)
+                .chars()
+                .take(20)
+                .collect();
+            let sign = if entry.matches { '+' } else { '-' };
+            let html: String = entry.html.chars().take(300).collect();
+            writeln!(
+                out,
+                "{sign} {name} | {} | {}",
+                entry.headword,
+                html.replace('\n', " ")
+            )?;
         }
     }
-}
-
-fn open(path: &Path) -> Option<Result<Box<dyn Reader>, String>> {
-    let name = path.to_string_lossy();
-    if name.ends_with(".ifo") {
-        Some(StarDict::open(path).map(|reader| Box::new(reader) as Box<dyn Reader>))
-    } else if name.ends_with(".dsl") || name.ends_with(".dsl.dz") {
-        Some(Dsl::open(path).map(|reader| Box::new(reader) as Box<dyn Reader>))
-    } else if name.ends_with(".mdx") {
-        Some(Mdict::open(path).map(|reader| Box::new(reader) as Box<dyn Reader>))
-    } else {
-        None
-    }
-}
-
-fn main() {
-    let mut paths = Vec::new();
-    let mut out = std::io::stdout();
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    files(Path::new(&arguments[0]), &mut paths);
-    paths.sort();
-    for path in paths {
-        let Some(reader) = open(&path) else { continue };
-        let start = Instant::now();
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let line = reader.and_then(|reader| {
-            let mut keys = Vec::new();
-            reader.headwords(&mut |word, place| keys.push((word.to_string(), place)))?;
-            let different: HashSet<&str> = keys.iter().map(|(word, _)| word.as_str()).collect();
-            let time = start.elapsed().as_millis();
-            let mut line = format!(
-                "{} / {} different, {time} ms, {}",
-                keys.len(),
-                different.len(),
-                reader.name()
-            );
-            let (mut links, mut errors) = (0, 0);
-            for (word, place) in keys.iter().step_by(1 + keys.len() / 300) {
-                match reader.article(*place, word) {
-                    Ok(Article::Link(_)) => links += 1,
-                    Ok(Article::Html(_)) => {}
-                    Err(_) => errors += 1,
-                }
-            }
-            line += &format!("; of 300: {links} links, {errors} errors");
-            for wanted in &arguments[1..] {
-                for (word, place) in keys.iter().filter(|(word, _)| word == wanted) {
-                    line += &format!("\n    {:?}", reader.article(*place, word));
-                }
-            }
-            Ok(line)
-        });
-        let _ = writeln!(
-            out,
-            "{name}: {}",
-            line.unwrap_or_else(|error| format!("ERROR {error}"))
-        );
-    }
+    Ok(())
 }

@@ -193,7 +193,11 @@ mod tests {
             (" JavaScript:alert(1)", None),
             ("entry://", None),
         ] {
-            assert_eq!(link_address(address, "id").as_deref(), expected, "{address}");
+            assert_eq!(
+                link_address(address, "id").as_deref(),
+                expected,
+                "{address}"
+            );
         }
     }
 
@@ -204,10 +208,17 @@ mod tests {
             ("/img/a%20b.png", Some("mujam://res/id/img/a%20b.png")),
             ("./a.css", Some("mujam://res/id/a.css")),
             ("file://a.png", Some("mujam://res/id/a.png")),
-            ("data:image/png;base64,AA==", Some("data:image/png;base64,AA==")),
+            (
+                "data:image/png;base64,AA==",
+                Some("data:image/png;base64,AA=="),
+            ),
             ("http://example.org/a.png", None),
         ] {
-            assert_eq!(file_address(address, "id").as_deref(), expected, "{address}");
+            assert_eq!(
+                file_address(address, "id").as_deref(),
+                expected,
+                "{address}"
+            );
         }
     }
 
