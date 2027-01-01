@@ -2092,6 +2092,7 @@ dependencies = [
  "database",
  "dictionaries",
  "dirs 6.0.0",
+ "gtk",
  "lexopt",
  "mpv",
  "percent-encoding",

@@ -17,7 +17,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::settings::{Settings, Theme};
 use crate::state::State;
-use crate::{resources, video, view};
+use crate::{resources, video, view, window};
 
 type App<'a> = tauri::State<'a, State>;
 
@@ -234,8 +234,7 @@ pub fn save_settings(state: App, settings: Settings) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn set_theme(app: AppHandle, state: App, theme: Theme) -> Result<(), String> {
     state.change_settings(|saved| saved.window.theme = theme)?;
-    app.set_theme(theme.fixed());
-    Ok(())
+    window::set_theme(&app, theme).map_err(|e| e.to_string())
 }
 
 /// Whether a word also brings the entries of its root.
@@ -422,7 +421,10 @@ pub async fn scan(app: AppHandle) -> Result<String, String> {
 #[tauri::command]
 pub async fn add_folder(app: AppHandle) -> Result<Option<String>, String> {
     waiting(move || {
-        let dialog = app.dialog().file().set_title("Folder with dictionaries");
+        let mut dialog = app.dialog().file().set_title("Folder with dictionaries");
+        if let Some(window) = app.get_webview_window("main") {
+            dialog = dialog.set_parent(&window);
+        }
         let Some(folder) = dialog.blocking_pick_folder() else {
             return Ok(None);
         };

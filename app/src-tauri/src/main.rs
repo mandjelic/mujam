@@ -15,6 +15,7 @@ mod video;
 mod view;
 #[cfg(target_os = "linux")]
 mod web_process;
+mod window;
 
 use std::process::ExitCode;
 
@@ -77,11 +78,7 @@ fn run(sentence: Option<String>) -> Result<(), String> {
         .setup(|app| {
             // `status` tells the reader about a file with an error.
             let settings = app.state::<State>().settings().unwrap_or_default();
-            app.set_theme(settings.window.theme.fixed());
-            #[cfg(target_os = "linux")]
-            if let Some(window) = app.get_webview_window("main") {
-                web_process::reload_after_crash(&window)?;
-            }
+            window::open(app.handle(), settings.window.theme)?;
             commands::scan_at_start(app.handle().clone());
             Ok(())
         })
