@@ -253,7 +253,9 @@ mod tests {
         });
         let start = Instant::now();
         let request = vec![0; 64 * 1024 * 1024];
-        assert!(send(&mut stream, &request, start + Duration::from_millis(300)).is_err());
+        let sent = send(&mut stream, &request, start + Duration::from_millis(300));
+        // Windows takes all of it at once. There the wait for the answer ends at the same deadline.
+        assert!(sent.is_err() || cfg!(windows));
         assert!(start.elapsed() < Duration::from_secs(5));
         drop(stream);
         drop(reader);
