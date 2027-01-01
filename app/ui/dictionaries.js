@@ -43,8 +43,8 @@ async function drawList() {
       onchange: event => change('set_enabled', { id: one.id, enabled: event.target.checked }),
     });
     box.checked = one.enabled;
-    return make('li', {}, box, make('label', { class: 'name', for: box.id }, one.name, detail),
-      arrow('↑', 'Move up', at - 1), arrow('↓', 'Move down', at + 1));
+    return make('li', {}, arrow('↑', 'Move up', at - 1), arrow('↓', 'Move down', at + 1), box,
+      make('label', { class: 'name', for: box.id }, one.name, detail));
   }));
   find('folder-title').hidden = !folders.length;
   find('folder-list').replaceChildren(...folders.map(path => make('li', {},

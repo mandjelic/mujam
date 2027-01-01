@@ -15,19 +15,22 @@
   <script type="module" src="main.js"></script>
 </head>
 <body>
+  <!-- One row: the sentence box stands between the two ends of the toolbar. -->
   <nav class="toolbar" aria-label="Toolbar">
-    <button type="button" class="tool" id="back" aria-label="Back" title="Back (Alt+Left)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2.5M7.5 3l-5 5 5 5"/></svg></button>
-    <button type="button" class="tool" id="forward" aria-label="Forward" title="Forward (Alt+Right)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11.5M8.5 3l5 5-5 5"/></svg></button>
-    <span class="line"></span>
-    <button type="button" class="tool" data-page="dictionaries">Dictionaries</button>
-    <button type="button" class="tool" data-page="settings">Settings</button>
-    <span class="gap"></span>
+    <div class="tools">
+      <button type="button" class="tool" id="back" aria-label="Back" title="Back (Alt+Left)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2.5M7.5 3l-5 5 5 5"/></svg></button>
+      <button type="button" class="tool" id="forward" aria-label="Forward" title="Forward (Alt+Right)" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11.5M8.5 3l5 5-5 5"/></svg></button>
+      <span class="line"></span>
+      <!-- Both icons are from Lucide. Its licence is in lucide-licence.txt. -->
+      <button type="button" class="tool" data-page="settings" aria-label="Settings" title="Settings"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button type="button" class="tool" data-page="dictionaries" aria-label="Dictionaries" title="Dictionaries"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="18" x="3" y="3" rx="1"/><path d="M7 3v18"/><path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z"/></svg></button>
+    </div>
+    <form id="ask" class="ask">
+      <textarea id="text" aria-label="Sentence or word" placeholder="Sentence or word…" title="Ctrl+L" dir="auto" rows="1" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"></textarea>
+      <ul id="suggestions" class="suggestions" role="listbox" aria-label="Headwords" hidden></ul>
+    </form>
     <button type="button" class="tool" id="side-toggle" aria-label="Side panel" title="Dictionaries with this word, and history" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg></button>
   </nav>
-  <form id="ask" class="ask">
-    <textarea id="text" aria-label="Sentence or word" placeholder="Sentence or word…" title="Ctrl+L" dir="auto" rows="1" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"></textarea>
-    <ul id="suggestions" class="suggestions" role="listbox" aria-label="Headwords" hidden></ul>
-  </form>
 
   <div class="body">
   <div class="pages" id="pages">
@@ -39,108 +42,133 @@
       <button type="button" class="button button-main" id="start-button">Open Dictionaries</button>
     </section>
 
-    <p id="problem" class="problem" role="alert" hidden></p>
-
     <section id="panel" aria-label="Sentence" hidden>
       <p id="sentence" class="sentence" dir="rtl" lang="ar"></p>
     </section>
+    <p id="problem" class="problem" role="alert" hidden></p>
     <p id="hint" class="note" hidden></p>
 
-    <section id="word" aria-live="polite" hidden>
-      <div class="word-head">
-        <div id="word-line" class="word-line" dir="rtl" lang="ar"></div>
-        <button type="button" class="button button-quiet" id="save-plain" hidden>Save without a definition</button>
-      </div>
-      <div id="readings" class="readings" dir="rtl" lang="ar"></div>
-      <p id="word-note" class="note"></p>
-    </section>
-
-    <div id="entries"></div>
+    <!-- In a wide window the word stands at the right of its entries, and above them in a narrow one. -->
+    <div class="columns">
+      <section id="word" aria-live="polite" hidden>
+        <div class="word-head">
+          <div id="word-line" class="word-line" dir="rtl" lang="ar"></div>
+          <button type="button" class="button button-small" id="save-plain" hidden>Save without a definition</button>
+        </div>
+        <div id="readings" class="readings" dir="rtl" lang="ar"></div>
+      </section>
+      <p id="word-note" class="note" role="status"></p>
+      <div id="entries"></div>
+    </div>
   </main>
 
   <main id="dictionaries" class="page" hidden>
-    <h1 class="unseen">Dictionaries</h1>
-    <section>
-      <h2>Arabic database</h2>
-      <p id="database-state"></p>
-      <button type="button" class="button button-main" id="download" hidden>Download the database</button>
-      <progress id="download-progress" max="1" hidden aria-label="Download"></progress>
-      <p id="download-note" class="caption note" role="status"></p>
-    </section>
-    <section>
-      <h2>Free dictionaries</h2>
-      <p class="caption note">A start if you have no dictionaries yet. They are downloaded from their makers, once each, and then work offline.</p>
-      <ul id="starter-list" class="list"></ul>
-      <progress id="starter-progress" max="1" hidden aria-label="Download"></progress>
-      <p id="starter-note" class="caption note" role="status"></p>
-    </section>
-    <section>
-      <h2>Your dictionaries</h2>
-      <p class="caption note">StarDict, DSL and MDX files. The order here is the order of the entries.</p>
-      <ul id="dictionary-list" class="list"></ul>
-      <label class="choice"><input type="checkbox" id="include-root"> Also show the entries of the root</label>
-      <h3 id="folder-title">Folders</h3>
-      <ul id="folder-list" class="list"></ul>
-      <div class="actions">
-        <button type="button" class="button" id="add-folder">Add a folder</button>
-        <button type="button" class="button" id="scan">Look for changes</button>
+    <h1 class="title">Dictionaries</h1>
+    <section class="part">
+      <div class="about">
+        <h2>Arabic database</h2>
       </div>
-      <progress id="scan-progress" max="1" hidden aria-label="Reading dictionaries"></progress>
-      <p id="scan-note" class="caption note" role="status"></p>
+      <div class="controls">
+        <p id="database-state"></p>
+        <button type="button" class="button button-main" id="download" hidden>Download the database</button>
+        <progress id="download-progress" max="1" hidden aria-label="Download"></progress>
+        <p id="download-note" class="caption note" role="status"></p>
+      </div>
+    </section>
+    <section class="part">
+      <div class="about">
+        <h2>Free dictionaries</h2>
+        <p class="caption note">A start if you have no dictionaries yet. They are downloaded from their makers, once each, and then work offline.</p>
+      </div>
+      <div class="controls">
+        <ul id="starter-list" class="list"></ul>
+        <progress id="starter-progress" max="1" hidden aria-label="Download"></progress>
+        <p id="starter-note" class="caption note" role="status"></p>
+      </div>
+    </section>
+    <section class="part">
+      <div class="about">
+        <h2>Your dictionaries</h2>
+        <p class="caption note">StarDict, DSL and MDX files. The order here is the order of the entries.</p>
+      </div>
+      <div class="controls">
+        <ul id="dictionary-list" class="list"></ul>
+        <label class="choice"><input type="checkbox" id="include-root"> Also show the entries of the root</label>
+        <h3 id="folder-title">Folders</h3>
+        <ul id="folder-list" class="list"></ul>
+        <div class="actions">
+          <button type="button" class="button" id="add-folder">Add a folder</button>
+          <button type="button" class="button" id="scan">Look for changes</button>
+        </div>
+        <progress id="scan-progress" max="1" hidden aria-label="Reading dictionaries"></progress>
+        <p id="scan-note" class="caption note" role="status"></p>
+      </div>
     </section>
   </main>
 
   <main id="settings" class="page" hidden>
-    <h1 class="unseen">Settings</h1>
-    <section>
-      <h2>Window</h2>
-      <div class="field">
-        <label for="theme">Colours</label>
-        <select id="theme">
-          <option value="system">Like the system</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
+    <h1 class="title">Settings</h1>
+    <section class="part">
+      <div class="about">
+        <h2>Window</h2>
       </div>
-      <p id="theme-problem" class="problem" role="alert" hidden></p>
-    </section>
-    <form id="anki-form">
-      <h2>Anki</h2>
-      <p>Cards go to Anki through the add-on AnkiConnect (code 2055492159). Keep Anki open while you save.</p>
-      <div class="fields" id="anki-main"></div>
-      <label class="choice"><input type="checkbox" id="allow_duplicate"> Save a word again when it is in Anki already</label>
-      <details>
-        <summary>Field names of the note type</summary>
-        <p class="caption note">Change these only for a note type of your own. An empty name leaves that field out.</p>
-        <div class="fields" id="anki-fields"></div>
-      </details>
-      <p id="anki-problem" class="problem" role="alert" hidden></p>
-      <div class="actions">
-        <button class="button button-main">Save the settings</button>
-        <button type="button" class="button" id="prepare-anki">Create the deck and note type</button>
-      </div>
-      <p id="anki-note" class="caption note" role="status"></p>
-    </form>
-    <section>
-      <h2>Subtitles from mpv</h2>
-      <p>Mujam can open the subtitles of a video. The mpv add-on mpvacious sends them, and it also puts the voice and a still image on your newest card.</p>
-      <ul id="video-checks" class="list"></ul>
-      <label class="choice"><input type="checkbox" id="activate" checked> Start mpvacious with the profile for Mujam</label>
-      <div class="actions">
-        <button type="button" class="button" id="video-set-up">Set up the subtitles</button>
-        <button type="button" class="button" id="video-check">Check</button>
-        <button type="button" class="button button-quiet" id="video-undo">Undo the set-up</button>
-      </div>
-      <p id="video-problem" class="problem" role="alert" hidden></p>
-      <div id="video-plan" hidden>
-        <p id="video-plan-title"></p>
-        <ul id="video-steps"></ul>
-        <div class="actions">
-          <button type="button" class="button button-main" id="video-go"></button>
-          <button type="button" class="button button-quiet" id="video-cancel">Cancel</button>
+      <div class="controls">
+        <div class="field">
+          <label for="theme">Colours</label>
+          <select id="theme">
+            <option value="system">Like the system</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
         </div>
+        <p id="theme-problem" class="problem" role="alert" hidden></p>
       </div>
-      <p id="video-note" class="caption note" role="status"></p>
+    </section>
+    <form id="anki-form" class="part">
+      <div class="about">
+        <h2>Anki</h2>
+        <p class="caption note">Cards go to Anki through the add-on AnkiConnect (code 2055492159). Keep Anki open while you save.</p>
+      </div>
+      <div class="controls">
+        <div class="fields" id="anki-main"></div>
+        <label class="choice"><input type="checkbox" id="allow_duplicate"> Save a word again when it is in Anki already</label>
+        <details>
+          <summary>Field names of the note type</summary>
+          <p class="caption note">Change these only for a note type of your own. An empty name leaves that field out.</p>
+          <div class="fields" id="anki-fields"></div>
+        </details>
+        <p id="anki-problem" class="problem" role="alert" hidden></p>
+        <div class="actions">
+          <button class="button button-main">Save the settings</button>
+          <button type="button" class="button" id="prepare-anki">Create the deck and note type</button>
+        </div>
+        <p id="anki-note" class="caption note" role="status"></p>
+      </div>
+    </form>
+    <section class="part">
+      <div class="about">
+        <h2>Subtitles from mpv</h2>
+        <p class="caption note">Mujam can open the subtitles of a video. The mpv add-on mpvacious sends them, and it also puts the voice and a still image on your newest card.</p>
+      </div>
+      <div class="controls">
+        <ul id="video-checks" class="list"></ul>
+        <label class="choice"><input type="checkbox" id="activate" checked> Start mpvacious with the profile for Mujam</label>
+        <div class="actions">
+          <button type="button" class="button" id="video-set-up">Set up the subtitles</button>
+          <button type="button" class="button" id="video-check">Check</button>
+          <button type="button" class="button button-quiet" id="video-undo">Undo the set-up</button>
+        </div>
+        <p id="video-problem" class="problem" role="alert" hidden></p>
+        <div id="video-plan" class="plan" hidden>
+          <p id="video-plan-title"></p>
+          <ul id="video-steps" class="steps"></ul>
+          <div class="actions">
+            <button type="button" class="button button-main" id="video-go"></button>
+            <button type="button" class="button button-quiet" id="video-cancel">Cancel</button>
+          </div>
+        </div>
+        <p id="video-note" class="caption note" role="status"></p>
+      </div>
     </section>
   </main>
   <p id="saved" class="saved" role="status"></p>
@@ -158,5 +186,7 @@
     </section>
   </aside>
   </div>
+  <!-- On the button of each entry, which entries.js makes -->
+  <template id="save-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg></template>
 </body>
 </html>

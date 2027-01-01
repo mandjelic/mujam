@@ -1,0 +1,290 @@
+/* The window of Mujam. Colours and fonts come from theme.css, and every size from the scale below.
+   After a change, build it and commit both files, in the folder of the repository:
+   tailwindcss -i app/styles/app.css -o app/ui/app.css
+   This is the program of Tailwind CSS 4.3.5, which needs no Node: `tailwindcss-linux-x64` (or another system) from
+   https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5 */
+/* The page has only the named classes below and no utilities, so nothing is searched for them. */
+@import "tailwindcss" source(none);
+
+@theme inline {
+  --color-*: initial;
+  --color-chrome: var(--chrome);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-muted);
+  --color-rule: var(--rule);
+  --color-border: var(--field-border);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-selected: var(--selected);
+  --color-error: var(--error);
+
+  --font-*: initial;
+  --font-sans: var(--font);
+  --font-list: var(--font-mixed);
+  --font-naskh: var(--font-arabic);
+  --default-font-family: var(--font);
+
+  /* Text: 13 for controls and notes, 15 for pages, 16 to 18 for Arabic in lists, and then the sentence and the word. */
+  --text-*: initial;
+  --text-xs: 13px;
+  --text-xs--line-height: 18px;
+  --text-sm: 15px;
+  --text-sm--line-height: 22px;
+  --text-base: 16px;
+  --text-base--line-height: 26px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 22px;
+  --text-xl--line-height: 36px;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 43px;
+  --text-3xl: 36px;
+  --text-3xl--line-height: 56px;
+  --text-4xl: 56px;
+  --text-4xl--line-height: 84px;
+
+  /* All gaps and heights are multiples of 4 px. */
+  --spacing: 4px;
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+}
+
+@layer base {
+  html, body { @apply h-full overscroll-none; }
+  body { @apply flex flex-col overflow-hidden bg-surface text-sm text-ink; }
+  button, input, textarea, select { touch-action: manipulation; }
+  button, summary, label, select { @apply cursor-pointer; }
+  button:disabled { @apply cursor-default; }
+  h1, h2, h3 { text-wrap: pretty; }
+  h2, h3 { @apply text-sm font-semibold; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  /* On a blue ground the ring would not be seen. */
+  :is(.button-main, input[type="checkbox"]):focus-visible { outline-offset: 2px; }
+}
+
+@layer components {
+  .caption { @apply text-xs; }
+  .note { @apply text-muted; }
+  .note:empty { @apply hidden; }
+  .problem { @apply whitespace-pre-line text-error; }
+
+  /* ---- The toolbar, with the sentence box in it ---- */
+
+  /* In a wide window the box stands over the text of the pages, which has the same width. */
+  .toolbar { @apply grid flex-none items-center gap-2 border-b border-rule bg-chrome px-1.5 py-1; grid-template-columns: minmax(max-content, 1fr) minmax(0, var(--column)) minmax(max-content, 1fr); }
+  .tools { @apply flex items-center gap-0.5; }
+  .tools .line { @apply mx-1 h-4 w-px bg-rule; }
+  .tool { @apply inline-flex size-7 items-center justify-center rounded-md; }
+  :is(.tool, .save) svg { @apply size-4 fill-none stroke-current; stroke-width: 1.5; }
+  /* These are drawn in 24 units. At 16 px their lines are as thick as those of the others. */
+  :is(.tool .lucide, .save svg) { stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+  .tool:hover { @apply bg-hover; }
+  .tool:is(:active, [aria-current], [aria-expanded="true"]) { @apply bg-selected; }
+  .tool:disabled { @apply bg-transparent opacity-40; }
+  #side-toggle { @apply justify-self-end; }
+
+  .ask { @apply relative; }
+  .ask textarea { @apply block h-8 w-full resize-none overflow-hidden rounded-md border border-border bg-surface px-2 font-list text-base whitespace-nowrap; line-height: 30px; }
+  .ask textarea:focus { @apply border-accent; outline: 1px solid var(--accent); outline-offset: -2px; }
+  .ask textarea::placeholder { @apply font-sans text-sm text-muted; line-height: 30px; }
+  .suggestions { @apply absolute inset-x-0 top-full z-2 mt-0.5 overflow-hidden rounded-md border border-border bg-surface p-1 font-list text-base; box-shadow: 0 4px 12px rgb(0 0 0 / .16); }
+  .suggestions li { @apply cursor-pointer rounded-sm px-1.5 py-px text-start; }
+  .suggestions li:hover { @apply bg-hover; }
+  .suggestions li[aria-selected="true"] { @apply bg-selected; }
+
+  /* ---- The pages and the side panel ---- */
+
+  /* Everything that can be pressed or has a ground begins 6 px from the edge, and every text 12 px. */
+  :root { --column: 1080px; --beside: 212px; --line: 43px; }
+  .body { @apply flex min-h-0 flex-1; }
+  .pages { @apply flex min-w-0 flex-1 flex-col overflow-y-auto; container: pages / size; scroll-padding-top: calc(var(--sentence, 0px) + --spacing(1)); }
+  .page { @apply flex w-full flex-auto shrink-0 flex-col; }
+
+  .side { @apply flex flex-none flex-col border-l border-rule bg-chrome; width: clamp(140px, 26%, 250px); }
+  .side section { @apply flex min-h-0 flex-col; }
+  .side .history { @apply flex-1; }
+  #found { @apply flex-none border-b border-rule pb-1; max-height: 50%; }
+  .side header { @apply flex h-8 flex-none items-center justify-between pr-1.5 pl-3; }
+  .side h2 { @apply text-xs; }
+  .side ul { @apply overflow-y-auto overscroll-contain px-1.5; }
+  .side li button { @apply block w-full truncate rounded-md py-0.5 pr-1 pl-1.5 text-start text-xs; line-height: 20px; }
+  /* Most names are Latin. An Arabic one among them begins at the same edge, so that the list is easy to run through. */
+  #found-list button { @apply text-left; }
+  .side .history li button { @apply py-0 font-list text-base; }
+  .side .history .word { @apply text-muted; padding-inline-start: --spacing(5); }
+  .side .history .word[aria-current] { @apply text-ink; }
+  .side .history li:has(.sentence-row) { @apply mt-1 border-t border-rule pt-1; }
+  .side .history li:first-child { @apply mt-0 border-0 pt-0; }
+  .side li button:hover { @apply bg-hover; }
+  .side li button[aria-current] { @apply bg-selected; }
+  .side p { @apply px-3 py-1; }
+
+  /* ---- Buttons and fields ---- */
+
+  .button { @apply inline-flex min-h-7 items-center justify-center rounded-md border border-border bg-surface px-2.5 text-xs; }
+  .button:hover { @apply bg-hover; }
+  .button:active { @apply bg-selected; }
+  /* What most readers want to do here */
+  .button-main { @apply border-accent bg-accent text-on-accent; }
+  .button-main:is(:hover, :active) { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+  .button:disabled { @apply cursor-not-allowed border-dashed bg-transparent text-muted; }
+  .button-small { @apply min-h-6 rounded-sm border-rule px-2; }
+  .button-small:hover { @apply border-border; }
+  .button-quiet { @apply min-h-6 rounded-sm border-transparent bg-transparent px-1.5 text-accent; }
+  .button-quiet:disabled { @apply border-transparent; }
+  .actions { @apply flex flex-wrap items-center gap-2; }
+  :is(.input, select) { @apply h-7 w-full rounded-md border border-border bg-surface px-2 text-sm; }
+  :is(.input, select):hover { @apply border-muted; }
+  .fields { @apply grid gap-x-4 gap-y-2; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  #anki-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+  .fields label, .field { @apply flex flex-col gap-0.5; }
+  .fields label, .field label { @apply text-xs text-muted; }
+  .fields .input { @apply text-ink; }
+  /* Nobody counts a port up or down. */
+  input[type="number"] { appearance: textfield; }
+  input::-webkit-inner-spin-button { display: none; }
+  .field select { @apply max-w-full self-start; width: 200px; }
+  .choice { @apply flex min-h-6 items-center gap-2 self-start; }
+  input[type="checkbox"] { @apply size-4 flex-none cursor-pointer; }
+  progress { @apply w-full; accent-color: var(--accent); }
+  summary { @apply w-fit; }
+  summary:hover { @apply text-accent; }
+
+  /* The web views draw these in their own way. Where Windows chooses the colours itself, they stay as they are. */
+  @media not (forced-colors: active) {
+    select { @apply appearance-none pr-7; background-image: conic-gradient(from -45deg at 50% 100%, currentColor 90deg, transparent 0); background-position: right 9px center; background-size: 9px 4.5px; background-repeat: no-repeat; }
+    input[type="checkbox"] { @apply grid appearance-none place-content-center rounded-sm border border-border bg-surface; }
+    input[type="checkbox"]:hover { @apply border-accent; }
+    input[type="checkbox"]:checked { @apply border-accent bg-accent; }
+    input[type="checkbox"]:checked::before { @apply size-2.5 bg-on-accent; content: ""; clip-path: polygon(12% 46%, 0 60%, 38% 96%, 100% 20%, 86% 7%, 37% 69%); }
+  }
+
+  /* ---- The sentence ---- */
+
+  /* It stays in view while the entries scroll. Its line goes across the window, and its text stands over the columns.
+     A very long one scrolls by itself, and no line of it is cut in half. */
+  #panel { @apply sticky top-0 z-1 flex-none overflow-y-auto border-b border-rule bg-surface py-1; max-height: calc(round(down, 40vh - 9px, var(--line)) + 9px); padding-inline: max(--spacing(3), (100% - var(--column)) / 2 + --spacing(3)); }
+  .sentence { @apply font-naskh text-2xl; line-height: var(--line); }
+  .unbroken { @apply whitespace-nowrap; }
+  /* The dots stand in the ground and not in a border, which would lie on the marks of the next line. */
+  .sentence button { @apply -mx-0.5 rounded-sm px-0.5; background: no-repeat center 92% / calc(100% - 4px) 1px; }
+  .sentence .has-entry { background-image: repeating-linear-gradient(90deg, var(--ink-muted) 0 1px, transparent 1px 3px); }
+  .sentence button:hover { @apply text-accent; }
+  .sentence button[aria-pressed="true"] { background: linear-gradient(var(--accent) 0 0) no-repeat center 92% / 100% 2px, linear-gradient(var(--selected) 0 0) no-repeat center 60% / 100% 80%; }
+
+  /* ---- The word beside its entries ---- */
+
+  .columns { @apply mx-auto grid w-full flex-auto; max-width: var(--column); grid-template: auto 1fr / minmax(0, 1fr); }
+  /* It looks like an entry, because the short meaning stands in for one. */
+  #word-note { @apply px-1.5 pt-2 font-list text-base text-ink; }
+  #word-note strong { @apply mb-1 block rounded-md bg-chrome px-1.5 font-sans text-xs font-semibold text-muted; line-height: 28px; }
+  #word-note span { @apply px-1.5; }
+  #entries { @apply flex min-w-0 flex-col gap-2.5 px-1.5 pt-2 pb-6; }
+  #entries:empty { @apply hidden; }
+  .word-head { @apply flex flex-wrap items-baseline justify-between gap-x-4; flex-direction: row-reverse; }
+  .word-line, .readings { @apply flex flex-wrap items-baseline gap-x-3 font-naskh; }
+  .lemma { @apply font-naskh text-3xl font-normal; overflow-wrap: anywhere; }
+  .roots { @apply text-lg whitespace-nowrap; }
+  .parts { @apply text-base text-muted; }
+  .readings { @apply text-lg; }
+  .readings:empty { @apply hidden; }
+  :is(.word-line, .readings) button { @apply text-accent; }
+  :is(.word-line, .readings) button:hover { @apply underline decoration-1; text-underline-offset: .3em; }
+  :is(.label-text, .readings > span, .readings small) { @apply font-sans text-xs text-muted; }
+  #word { @apply px-3 pt-1; }
+  #save-plain { @apply mr-auto; }
+
+  @container pages (width >= 680px) {
+    .columns:has(#word:not([hidden], .is-text)) { grid-template-columns: minmax(0, 1fr) var(--beside); }
+    /* The line between the columns reaches the bottom of the window, however short the entries are. */
+    .columns:has(#word:not([hidden], .is-text))::before { @apply border-l border-rule; grid-area: 1 / 2 / 3 / 3; content: ""; }
+    #word:not(.is-text) {
+      @apply sticky self-start overflow-y-auto pb-3; grid-area: 1 / 2 / 3 / 3; top: var(--sentence, 0px); max-height: calc(100cqh - var(--sentence, 0px) - var(--saved, 0px));
+      .word-head { @apply flex-col items-stretch gap-2; }
+      .lemma { flex-basis: 100%; }
+      /* The word classes stand in one line, here and in the list. */
+      .label-text { margin-inline-start: auto; }
+      #save-plain { @apply mr-0; }
+      .readings { @apply mt-3 flex-col items-stretch border-t border-rule pt-2; }
+      .readings button { @apply -mx-1.5 flex min-h-7 items-baseline justify-between rounded-md px-1.5; }
+      .readings button:hover { @apply bg-hover no-underline; }
+    }
+  }
+  /* In a narrow window the word goes above the entries, as one block. */
+  @container pages (width < 680px) {
+    #panel { --line: 36px; }
+    .sentence { @apply text-xl; line-height: var(--line); }
+    .lemma { @apply text-2xl; }
+    #entries { @apply pt-1; }
+  }
+  /* A phrase begins where its language begins. */
+  .is-text :is(.word-line, .lemma) { @apply flex-1; }
+  .is-text .lemma { @apply font-list text-2xl; }
+
+  /* ---- The entries ---- */
+
+  /* The name of a dictionary stands on a bar. Each further entry of the same dictionary has only a line. */
+  .entry > header { @apply flex min-h-7 items-baseline gap-2 py-0.5 pr-0.5 pl-1.5; }
+  .entry > header::before { @apply order-1 flex-1 self-center border-t border-rule; content: ""; }
+  .entry > header:has(h2) { @apply rounded-md bg-chrome; }
+  .entry > header:has(h2)::before { border-color: transparent; }
+  .entry h2 { @apply text-xs; overflow-wrap: anywhere; }
+  .entry-word { @apply font-list text-base font-bold; line-height: 22px; }
+  .save { @apply order-2 w-7 flex-none self-center px-0 text-accent; }
+  .dictionary iframe { @apply mx-1.5 block h-0; width: calc(100% - --spacing(3)); }
+  .dictionary summary { @apply ml-1.5 text-muted; line-height: 24px; }
+  .dictionary summary:hover { @apply text-accent; }
+  /* After a jump from the side panel */
+  .chosen > .entry:first-child > header { @apply bg-selected; }
+  /* What has become of a card. It stays in view, because the button can be far down. */
+  .saved { @apply sticky bottom-0 z-1 flex-none border-t border-rule bg-chrome py-1 text-xs; line-height: 24px; padding-inline: max(--spacing(3), (100% - var(--column)) / 2 + --spacing(3)); }
+  .saved:empty { @apply hidden; }
+  .pages:has(.saved:not(:empty)) { --saved: 33px; }
+
+  /* ---- Before the first lookup ---- */
+
+  .start { @apply mx-auto flex w-full flex-col items-center gap-1 px-3 py-4 text-center; max-width: 30em; }
+  .start:has(.mark:not([hidden])) { margin-top: 12cqh; }
+  .start .mark { @apply font-naskh text-4xl text-accent; }
+  .start h2 { @apply text-lg; }
+  .start .button { @apply mt-2; }
+  #problem { @apply mx-1.5 mt-2 rounded-md border px-1.5 py-1; border-color: color-mix(in srgb, var(--error) 40%, transparent); background: color-mix(in srgb, var(--error) 7%, transparent); }
+  /* It stands where the word will stand. */
+  #hint { @apply mx-auto w-full px-3 py-2 text-right; max-width: var(--column); }
+
+  /* ---- Dictionaries and Settings ---- */
+
+  /* As with the words, a name stands beside what belongs to it: here at the left, because these pages are English. */
+  .title { @apply mx-auto w-full px-3 pt-2.5 pb-2 text-lg font-semibold; max-width: var(--column); }
+  .part { @apply mx-auto grid w-full gap-x-6 gap-y-2 px-3 pb-3; max-width: var(--column); }
+  .part + .part { @apply border-t border-rule pt-3; }
+  .part:last-child { @apply pb-8; }
+  .about { @apply flex flex-col gap-0.5; }
+  .controls { @apply flex min-w-0 flex-col gap-2; }
+  .controls > .button { @apply self-start; }
+  @container pages (width >= 680px) {
+    .part { grid-template-columns: 200px minmax(0, 1fr); }
+  }
+  details > :is(.fields, .note) { @apply mt-2; }
+
+  .list li { @apply flex items-center gap-2 border-b border-rule py-1; }
+  .list li:first-child { @apply pt-0; }
+  .list li:last-child { @apply border-0; }
+  .list .name { @apply min-w-0 flex-1; overflow-wrap: anywhere; }
+  .list small { @apply block text-xs text-muted; }
+  .list small.problem { @apply text-error; }
+  .list .mark { @apply w-18 text-xs text-muted; }
+  .list .mark.bad { @apply text-error; }
+  .list .name + .mark { @apply w-auto; }
+  .list :is(.up, .down) { @apply size-6 p-0 text-sm; }
+  .list :is(.up, .down):disabled { @apply opacity-35; }
+  #dictionary-list li { @apply gap-1; }
+  #dictionary-list .name { @apply pl-1; }
+  /* The second text stands in the same line when there is room. */
+  :is(#dictionary-list, #video-checks) .name { @apply flex flex-wrap items-baseline justify-between gap-x-4; }
+  .steps { @apply list-disc pl-5 text-xs; overflow-wrap: anywhere; }
+  .plan { @apply flex flex-col gap-2 rounded-md border border-rule bg-chrome p-3; }
+}
