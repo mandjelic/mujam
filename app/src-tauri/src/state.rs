@@ -3,10 +3,10 @@
 //! What the program has open while it runs.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
-use crate::stub::Library;
 use arabic::morph::{self, Morph};
+use dictionaries::library::Library;
 
 use crate::paths;
 use crate::settings::{self, Settings};
@@ -18,7 +18,7 @@ pub struct State {
     settings: Mutex<Result<Settings, String>>,
     /// `None` until the Arabic database is there.
     morph: RwLock<Option<Arc<Morph>>>,
-    library: RwLock<Library>,
+    pub library: Library,
     /// A sentence from the command line that the page has not fetched yet.
     arrived: Mutex<Option<String>>,
 }
@@ -37,7 +37,7 @@ impl State {
             settings: Mutex::new(Settings::read(&settings_file)),
             settings_file,
             morph: RwLock::new(None),
-            library: RwLock::new(Library::open(&data_dir)?),
+            library: Library::open(&data_dir)?,
             arrived: Mutex::new(sentence),
             data_dir,
         };
@@ -56,14 +56,6 @@ impl State {
     pub fn morph(&self) -> Option<Arc<Morph>> {
         let morph = self.morph.read().unwrap_or_else(PoisonError::into_inner);
         morph.as_ref().map(Arc::clone)
-    }
-
-    pub fn library(&self) -> RwLockReadGuard<'_, Library> {
-        self.library.read().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn change_library(&self) -> RwLockWriteGuard<'_, Library> {
-        self.library.write().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn settings(&self) -> Result<Settings, String> {

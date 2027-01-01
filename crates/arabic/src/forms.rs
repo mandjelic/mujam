@@ -50,12 +50,7 @@ pub fn of_text<'a>(headwords: &'a Headwords, text: &str) -> Vec<Form<'a>> {
     forms(headwords, &skeleton(text), &[], false)
 }
 
-fn forms<'a>(
-    headwords: &'a Headwords,
-    key: &str,
-    roots: &[Root],
-    is_verb: bool,
-) -> Vec<Form<'a>> {
+fn forms<'a>(headwords: &'a Headwords, key: &str, roots: &[Root], is_verb: bool) -> Vec<Form<'a>> {
     let mut forms: Vec<Form<'a>> = Vec::new();
     let mut add = |kind, spellings: Vec<crate::headwords::Spelling<'a>>| {
         for spelling in spellings {
@@ -118,7 +113,10 @@ mod tests {
         let at = readings.iter().position(|reading| reading.lemma == lemma);
         let at = at.unwrap_or_else(|| panic!("{token} has no reading {lemma}"));
         let forms = of_reading(headwords, &word, at);
-        forms.iter().map(|form| (form.kind, form.headword)).collect()
+        forms
+            .iter()
+            .map(|form| (form.kind, form.headword))
+            .collect()
     }
 
     #[test]
@@ -177,10 +175,7 @@ mod tests {
             .collect();
         assert_eq!(
             forms,
-            [
-                (Spelling, "كُتُب", &[1][..]),
-                (RootNotation, "0 ك ت ب", &[0]),
-            ]
+            [(Spelling, "كُتُب", &[1][..]), (RootNotation, "0 ك ت ب", &[0]),]
         );
     }
 }

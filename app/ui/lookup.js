@@ -2,6 +2,7 @@
 
 import { ask, find, make, sentence as asSentence, show } from './backend.js';
 import { selectedText, showEntries } from './entries.js';
+import { closeSuggestions, suggestFor } from './suggestions.js';
 
 /**
  * What is on the page: `{ sentence, place, text, reading, root }`. `text` is a word that is not in the
@@ -10,7 +11,6 @@ import { selectedText, showEntries } from './entries.js';
 let view = {};
 let before = [];
 let sources = [];
-let names = new Map();
 let openPage;
 /** Counts the lookups, so that a slow answer does not replace a newer one. */
 let turn = 0;
@@ -47,7 +47,7 @@ export async function refresh() {
 /** Opens a text as the sentence. A single word is looked up at once. */
 export async function openSentence(text) {
   const mine = ++turn;
-  const field = find('text');
+  closeSuggestions();
   show('problem', '');
   try {
     const sentence = await ask('read_sentence', { text });
@@ -145,12 +145,12 @@ async function draw() {
     ]);
     if (mine !== turn) return;
     if (ofRoot) found.entries = ofRoot.entries;
-    names = new Map(list.dictionaries.map(one => [one.id, one.name]));
+    const names = new Map(list.dictionaries.map(one => [one.id, one.name]));
     drawWord(found.word, found.entries.length > 0);
     find('word').hidden = false;
     // A phrase or a word of another language makes no card of its own.
     find('save').disabled = !found.word;
-    sources = showEntries(find('entries'), found.entries, names, {
+    sources = showEntries(find('entries'), found.entries, { names, style: list.style }, {
       lookUp, save, key: shortcuts, problem: error => show('problem', asSentence(error)),
     });
     if (!found.word) for (const button of find('entries').querySelectorAll('header button')) button.hidden = true;
@@ -162,6 +162,9 @@ async function draw() {
     show('problem', asSentence(error));
   }
 }
+
+/** The dictionary for a card when the reader names none. One about the word goes before one about its root. */
+const favourite = () => sources.find(source => source.fits) || sources[0];
 
 /** Saves a card with the selected text, else with the text of the given dictionary. */
 async function save(source) {
@@ -197,15 +200,17 @@ find('ask').addEventListener('submit', event => {
   event.preventDefault();
   openSentence(field.value);
 });
+// A line break in the field would be of no use, because a sentence is one line.
 field.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.isComposing) {
+  if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented) {
     event.preventDefault();
     openSentence(field.value);
   }
 });
+suggestFor(field, openSentence);
 // The button must not take the selection away before `save` has read it.
 find('save').addEventListener('mousedown', event => event.preventDefault());
-find('save').addEventListener('click', () => save(sources[0]));
+find('save').addEventListener('click', () => save(favourite()));
 find('back').addEventListener('click', back);
 
 function shortcuts(event) {
@@ -213,7 +218,7 @@ function shortcuts(event) {
   const withControl = event.ctrlKey && !event.altKey && !event.shiftKey;
   if (withControl && event.code === 'KeyS') {
     event.preventDefault();
-    save(sources[0]);
+    save(favourite());
   } else if (withControl && event.code === 'KeyL') {
     event.preventDefault();
     field.focus();

@@ -34,6 +34,7 @@ async function arrived() {
   return true;
 }
 listen('sentence', arrived);
+listen('dictionaries-changed', () => { if (!find('look-up').hidden) refresh(); });
 if (!await arrived()) {
   refresh();
   find('text').focus();

@@ -3,14 +3,16 @@
 //! What the page can ask for. Every command runs on its own thread, so the window stays alive meanwhile.
 
 use std::panic::{self, AssertUnwindSafe};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::stub::Entry;
 use arabic::morph::Morph;
 use arabic::resolve::Word;
+use dictionaries::library::Info;
+use dictionaries::lookup::Entry;
 use serde::{Deserialize, Serialize};
-//use tauri::{AppHandle, Emitter};
-//use tauri_plugin_dialog::DialogExt;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::settings::Settings;
 use crate::state::State;
@@ -50,7 +52,7 @@ pub struct Status {
 
 #[tauri::command(async)]
 pub fn status(state: App) -> Status {
-    let library = state.library();
+    let library = &state.library;
     Status {
         has_database: state.morph().is_some(),
         dictionaries: library.list().iter().filter(|d| d.enabled).count(),
@@ -75,7 +77,7 @@ pub fn read_sentence(state: App, text: &str) -> Result<SentenceView, String> {
     guarded(|| {
         let text = view::one_line(text);
         let morph = database(&state)?;
-        let headwords = state.library().headwords();
+        let headwords = state.library.headwords();
         let pieces = view::pieces(&morph, &headwords, &text);
         let pieces = pieces.iter().map(view::piece).collect();
         Ok(SentenceView { text, pieces })
@@ -125,7 +127,7 @@ impl Target {
         work: impl FnOnce(&Word, String) -> Result<T, String>,
     ) -> Result<T, String> {
         let morph = database(state)?;
-        let headwords = state.library().headwords();
+        let headwords = state.library.headwords();
         let Some(place) = self.place else {
             let word = view::only_word(&self.text).ok_or("choose a single word")?;
             return work(&Word::new(&morph, &headwords, word), String::new());
@@ -143,7 +145,7 @@ impl Target {
 pub fn look_up_word(state: App, target: Target) -> Result<Found, String> {
     guarded(|| {
         target.with_word(&state, |word, _| {
-            let library = state.library();
+            let library = &state.library;
             let found = match view::active(word, target.reading) {
                 Some(reading) => library.lookup(word, reading),
                 None => library.search(word.target.as_deref().unwrap_or(word.analyzed.token)),
@@ -161,7 +163,7 @@ pub fn look_up_word(state: App, target: Target) -> Result<Found, String> {
 pub fn search(state: App, text: &str) -> Result<Found, String> {
     guarded(|| {
         let text = view::one_line(text);
-        let library = state.library();
+        let library = &state.library;
         let word = match (state.morph(), view::only_word(&text)) {
             (Some(morph), Some(word)) => {
                 let word = Word::new(&morph, &library.headwords(), word);
@@ -174,6 +176,12 @@ pub fn search(state: App, text: &str) -> Result<Found, String> {
             entries: entries(library.search(&text)),
         })
     })
+}
+
+/// Headwords for the list under the field.
+#[tauri::command(async)]
+pub fn suggest(state: App, start: &str) -> Vec<String> {
+    state.library.suggest(start, 8)
 }
 
 #[tauri::command(async)]
@@ -205,7 +213,7 @@ pub struct CardRequest {
 fn recording(state: &State, address: &str) -> Option<anki::Recording> {
     let (id, file) = resources::place(resources::path_of(address)?)?;
     let extension = file.rsplit_once('.')?.1.to_string();
-    let bytes = state.library().resource(&id, &file)?.bytes;
+    let bytes = state.library.resource(&id, &file)?.0;
     Some(anki::Recording { extension, bytes })
 }
 
@@ -245,37 +253,93 @@ pub fn undo_video(state: App, preview: bool) -> Result<Vec<String>, String> {
     let options = video::options(&state, &state.settings()?, false)?;
     mpv::undo(&options.record, preview)
 }
-#[derive(Serialize)]
-pub struct D {
-    id: String,
-    name: String,
-    format: String,
-    entries: usize,
-    enabled: bool,
-    error: Option<String>,
-}
+
 #[derive(Serialize)]
 pub struct Listing {
-    dictionaries: Vec<D>,
-    folders: Vec<std::path::PathBuf>,
+    dictionaries: Vec<Info>,
+    folders: Vec<PathBuf>,
+    /// The stylesheet for the entries of dictionaries that have none.
+    style: &'static str,
 }
+
 #[tauri::command(async)]
 pub fn dictionaries(state: App) -> Listing {
-    let l = state.library();
     Listing {
-        folders: l.folders.clone(),
-        dictionaries: l
-            .list()
-            .iter()
-            .cloned()
-            .map(|d| D {
-                id: d.id,
-                name: d.name,
-                format: d.format,
-                entries: d.entries,
-                enabled: d.enabled,
-                error: d.error,
-            })
-            .collect(),
+        dictionaries: state.library.list(),
+        folders: state.library.folders(),
+        style: dictionaries::STYLE,
     }
+}
+
+#[tauri::command(async)]
+pub fn set_enabled(state: App, id: &str, enabled: bool) -> Result<(), String> {
+    state.library.set_enabled(id, enabled)
+}
+
+#[tauri::command(async)]
+pub fn set_order(state: App, ids: Vec<String>) -> Result<(), String> {
+    state.library.set_order(&ids)
+}
+
+/// Reads the folders and says what was found.
+fn read_folders(app: &AppHandle, folders: &[PathBuf]) -> Result<String, String> {
+    let library = &app.state::<State>().library;
+    library.scan(folders, &|progress| {
+        // The list is drawn again at the end in any case.
+        let _ = app.emit("scan-progress", progress);
+    })?;
+    let list = library.list();
+    let bad = list.iter().filter(|one| one.error.is_some()).count();
+    let good = match list.len() - bad {
+        0 => "No dictionary was found.".to_string(),
+        1 => "1 dictionary is ready.".to_string(),
+        many => format!("{many} dictionaries are ready."),
+    };
+    Ok(match bad {
+        0 => good,
+        1 => format!("{good} 1 cannot be read."),
+        many => format!("{good} {many} cannot be read."),
+    })
+}
+
+/// Looks for changed dictionaries while the window is open already.
+pub fn scan_at_start(app: AppHandle) {
+    std::thread::spawn(move || {
+        let library = &app.state::<State>().library;
+        let before = library.list();
+        let folders = library.folders();
+        // An error shows again when the reader looks for changes.
+        if library.scan(&folders, &|_| ()).is_ok() && library.list() != before {
+            let _ = app.emit("dictionaries-changed", ());
+        }
+    });
+}
+
+#[tauri::command(async)]
+pub fn scan(app: AppHandle) -> Result<String, String> {
+    let folders = app.state::<State>().library.folders();
+    read_folders(&app, &folders)
+}
+
+/// Asks for a folder and reads it. `None` when the reader has chosen none.
+#[tauri::command(async)]
+pub fn add_folder(app: AppHandle) -> Result<Option<String>, String> {
+    let dialog = app.dialog().file().set_title("Folder with dictionaries");
+    let Some(folder) = dialog.blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let folder = folder.into_path().map_err(|e| e.to_string())?;
+    let mut folders = app.state::<State>().library.folders();
+    if !folders.contains(&folder) {
+        folders.push(folder);
+    }
+    read_folders(&app, &folders).map(Some)
+}
+
+/// Takes a folder off the list. The files in it stay as they are.
+#[tauri::command(async)]
+pub fn remove_folder(app: AppHandle, path: PathBuf) -> Result<String, String> {
+    let mut folders = app.state::<State>().library.folders();
+    folders.retain(|folder| *folder != path);
+    read_folders(&app, &folders)
 }

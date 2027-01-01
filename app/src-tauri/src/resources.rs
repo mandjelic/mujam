@@ -50,10 +50,10 @@ pub fn path_of(address: &str) -> Option<&str> {
 }
 
 pub fn answer(state: &State, path: &str) -> Response<Vec<u8>> {
-    let found = place(path).and_then(|(id, file)| state.library().resource(&id, &file));
+    let found = place(path).and_then(|(id, file)| state.library.resource(&id, &file));
     let (status, mime, bytes) = match found {
-        Some(resource) => (StatusCode::OK, resource.mime, resource.bytes),
-        None => (StatusCode::NOT_FOUND, "text/plain".into(), Vec::new()),
+        Some((bytes, mime)) => (StatusCode::OK, mime, bytes),
+        None => (StatusCode::NOT_FOUND, "text/plain", Vec::new()),
     };
     let response = Response::builder()
         .status(status)

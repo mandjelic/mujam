@@ -11,7 +11,6 @@ mod paths;
 mod resources;
 mod settings;
 mod state;
-mod stub;
 mod video;
 mod view;
 
@@ -61,6 +60,10 @@ fn run(sentence: Option<String>) -> Result<(), String> {
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
+        .setup(|app| {
+            commands::scan_at_start(app.handle().clone());
+            Ok(())
+        })
         .register_asynchronous_uri_scheme_protocol("mujam", |context, request, responder| {
             let app = context.app_handle().clone();
             std::thread::spawn(move || {
@@ -76,13 +79,13 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::read_sentence,
             commands::look_up_word,
             commands::search,
+            commands::suggest,
             commands::dictionaries,
-            //commands::add_folder,
-            //commands::remove_folder,
-            //commands::scan,
-            //commands::set_enabled,
-            //commands::set_order,
-            //commands::download_database,
+            commands::add_folder,
+            commands::remove_folder,
+            commands::scan,
+            commands::set_enabled,
+            commands::set_order,
             commands::settings,
             commands::save_settings,
             commands::prepare_anki,

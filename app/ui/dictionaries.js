@@ -31,7 +31,7 @@ async function drawList() {
   find('dictionary-list').replaceChildren(...dictionaries.map((one, at) => {
     const detail = one.error
       ? make('small', { class: 'problem' }, sentence(one.error))
-      : make('small', {}, `${one.format}, ${number.format(one.entries)} headwords`);
+      : make('small', {}, `${one.format}, ${number.format(one.headwords)} ${one.headwords === 1 ? 'headword' : 'headwords'}`);
     const arrow = (sign, label, to) => make('button', {
       type: 'button', class: `button button-quiet ${to < at ? 'up' : 'down'}`,
       'aria-label': `${label}: ${one.name}`, disabled: to < 0 || to >= dictionaries.length,
@@ -45,11 +45,12 @@ async function drawList() {
     return make('li', {}, box, make('label', { class: 'name', for: box.id }, one.name, detail),
       arrow('↑', 'Move up', at - 1), arrow('↓', 'Move down', at + 1));
   }));
+  find('folder-title').hidden = !folders.length;
   find('folder-list').replaceChildren(...folders.map(path => make('li', {},
     make('span', { class: 'name' }, path),
     make('button', {
       type: 'button', class: 'button button-quiet control', 'aria-label': `Remove ${path} from the list`,
-      onclick: () => change('remove_folder', { path }),
+      onclick: event => read(event.currentTarget, 'remove_folder', { path }),
     }, 'Remove'))));
 }
 
@@ -65,10 +66,10 @@ async function change(command, details) {
   await drawList();
 }
 
-async function read(button, command) {
+async function read(button, command, details) {
   await busy(button, async () => {
     try {
-      const report = await ask(command);
+      const report = await ask(command, details);
       // The reader has closed the dialog without a folder.
       if (report) say(report);
     } catch (error) {
@@ -101,3 +102,4 @@ listen('download-progress', step => {
   progress('download-progress', step);
   if (step.total && step.done >= step.total) find('download-note').textContent = 'Preparing the database…';
 });
+listen('dictionaries-changed', () => { if (!find('dictionaries').hidden) drawList(); });

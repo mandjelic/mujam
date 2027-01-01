@@ -30,13 +30,13 @@ export async function play(address) {
  * `on.lookUp(text)` is called for a link or a double click, `on.problem(error)` when a sound fails, and
  * `on.key(event)` for every key that is pressed in the frame.
  */
-function frameOf(entries, title, on) {
+function frameOf(entries, title, style, on) {
   const frame = make('iframe', { title, sandbox: 'allow-same-origin allow-scripts' });
   const onDark = document.documentElement.dataset.theme === 'dark' ? ' class="on-dark-page"' : '';
   const articles = entries.map(entry => `<article>${entry.html}</article>`).join('\n');
   frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
-<link rel="stylesheet" href="entry.css"></head><body${onDark}>${articles}</body></html>`;
+<style>${style}</style><link rel="stylesheet" href="entry.css"></head><body${onDark}>${articles}</body></html>`;
   frame.addEventListener('load', () => {
     const inside = frame.contentDocument;
     const fit = () => { frame.style.height = `${Math.ceil(inside.body.getBoundingClientRect().height)}px`; };
@@ -85,10 +85,11 @@ export function selectedText() {
 }
 
 /**
- * Makes the sections of all dictionaries. `names` leads from an id to a name.
- * Returns what a card needs of each: its text and a recording.
+ * Makes the sections of all dictionaries. `names` leads from an id to a name, and `style` is for the
+ * entries of dictionaries that have no stylesheet.
+ * Returns what a card needs of each: its text, a recording, and whether it is about the word itself.
  */
-export function showEntries(parent, entries, names, on) {
+export function showEntries(parent, entries, { names, style }, on) {
   const groups = Map.groupBy
     ? Map.groupBy(entries, entry => entry.dictionary)
     : entries.reduce((all, e) => all.set(e.dictionary, [...(all.get(e.dictionary) || []), e]), new Map());
@@ -97,19 +98,22 @@ export function showEntries(parent, entries, names, on) {
     const name = names.get(id) || id;
     let best = all.filter(entry => entry.matches);
     let others = all.filter(entry => !entry.matches);
+    const fits = best.length > 0;
     // When none of them fits better than the others, all are equal.
     if (!best.length) [best, others] = [all, []];
-    const frame = frameOf(best, name, on);
-    const source = { name, text: () => textOf(frame), sound: () => soundOf(frame) };
-    shown.push(source);
+    const frame = frameOf(best, name, style, on);
+    const source = { name, fits, text: () => textOf(frame), sound: () => soundOf(frame) };
+    // Without a headword it is a message: the dictionary could not be read.
+    const isProblem = best.every(entry => !entry.headword);
+    if (!isProblem) shown.push(source);
     const save = make('button', {
-      type: 'button', class: 'button button-quiet control', onclick: () => on.save(source),
+      type: 'button', class: 'button button-quiet control', hidden: isProblem, onclick: () => on.save(source),
     }, 'Save with this entry');
     const section = make('section', { class: 'dictionary', 'aria-label': name },
       make('header', {}, make('h2', { class: 'control' }, name), save), frame);
     if (others.length) {
       const more = make('details', {}, make('summary', { class: 'caption' }, 'Other meanings'));
-      more.addEventListener('toggle', () => more.append(frameOf(others, `${name}, other meanings`, on)), { once: true });
+      more.addEventListener('toggle', () => more.append(frameOf(others, `${name}, other meanings`, style, on)), { once: true });
       section.append(more);
     }
     return section;

@@ -23,7 +23,10 @@
     <form id="ask" class="ask">
       <label class="control" for="text">Sentence or word</label>
       <div class="ask-row">
-        <textarea id="text" class="input arabic-inline" dir="auto" rows="1" spellcheck="false" autocomplete="off"></textarea>
+        <div class="ask-field">
+          <textarea id="text" class="input arabic-inline" dir="auto" rows="1" spellcheck="false" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions"></textarea>
+          <ul id="suggestions" class="suggestions arabic-inline" role="listbox" aria-label="Headwords" hidden></ul>
+        </div>
         <button class="button button-main control">Look up</button>
       </div>
     </form>
@@ -66,7 +69,7 @@
       <h1 class="title-small">Your dictionaries</h1>
       <p class="caption note">StarDict, DSL and MDX files. The order here is the order of the entries.</p>
       <ul id="dictionary-list" class="list"></ul>
-      <h2 class="control">Folders</h2>
+      <h2 class="control" id="folder-title">Folders</h2>
       <ul id="folder-list" class="list"></ul>
       <div class="actions">
         <button type="button" class="button button-main control" id="add-folder">Add a folder</button>
