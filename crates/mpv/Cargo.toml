@@ -1,0 +1,19 @@
+[package]
+name = "mpv"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "GPL-3.0-or-later"
+publish = false
+description = "Connects mujam with the video player mpv and its add-on mpvacious"
+
+[dependencies]
+anki.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

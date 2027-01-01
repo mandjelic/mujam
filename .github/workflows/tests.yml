@@ -19,6 +19,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo test --locked -p arabic
+      - run: cargo test --locked -p arabic -p anki -p mpv
       - if: runner.os == 'Linux'
-        run: cargo fmt --check && cargo clippy --locked -p arabic --all-targets -- -D warnings
+        run: cargo fmt --check && cargo clippy --locked -p arabic -p anki -p mpv --all-targets -- -D warnings

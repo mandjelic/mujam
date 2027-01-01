@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The set-up on a folder that stands for the one of mpv.
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "these are tests, and so are their helpers"
+)]
+
+use std::fs;
+use std::path::PathBuf;
+
+use mpv::{check, set_up, undo, Options};
+use tempfile::TempDir;
+
+struct Home {
+    folder: TempDir,
+    options: Options,
+}
+
+impl Home {
+    fn new() -> Home {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("mpv");
+        for name in ["scripts/mpvacious", "script-opts"] {
+            fs::create_dir_all(root.join(name)).unwrap();
+        }
+        fs::write(root.join("scripts/mpvacious/main.lua"), "existing").unwrap();
+        let player = folder.path().join("mpv.exe");
+        fs::write(&player, "").unwrap();
+        let options = Options {
+            mpv: Some(player),
+            config_dir: Some(root),
+            program: folder.path().join("mujam"),
+            record: folder.path().join("data/video.json"),
+            activate: false,
+        };
+        Home { folder, options }
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.folder.path().join("mpv/script-opts").join(name)
+    }
+
+    fn set_up(&self, preview: bool) -> Result<Vec<String>, String> {
+        set_up(&self.options, &anki::Settings::default(), preview)
+    }
+}
+
+#[test]
+fn other_profiles_survive_the_set_up_and_its_undo() {
+    let mut home = Home::new();
+    let list = home.file("subs2srs_profiles.conf");
+    let original = "# Languages\r\nprofiles=subs2srs,Japanese\r\nactive=Japanese";
+    fs::write(&list, original).unwrap();
+
+    home.set_up(true).unwrap();
+    assert_eq!(fs::read_to_string(&list).unwrap(), original);
+    assert!(!home.file("mujam.conf").exists() && !home.options.record.exists());
+
+    for _ in 0..2 {
+        home.set_up(false).unwrap();
+        let text = fs::read_to_string(&list).unwrap();
+        assert_eq!(text, original.replace("Japanese\r", "Japanese,mujam\r"));
+    }
+    home.options.activate = true;
+    home.set_up(false).unwrap();
+    assert!(fs::read_to_string(&list).unwrap().ends_with("active=mujam"));
+
+    undo(&home.options.record, true).unwrap();
+    assert!(home.file("mujam.conf").exists());
+    undo(&home.options.record, false).unwrap();
+    assert!(!home.file("mujam.conf").exists() && !home.options.record.exists());
+    assert_eq!(fs::read_to_string(&list).unwrap(), original);
+    let plugin = home.folder.path().join("mpv/scripts/mpvacious/main.lua");
+    assert!(plugin.exists());
+}
+
+/// An update can move the program, and the reader can choose another deck.
+#[test]
+fn a_new_set_up_renews_its_own_profile_but_not_an_edited_one() {
+    let mut home = Home::new();
+    home.set_up(false).unwrap();
+    home.options.program = home.folder.path().join("newer/mujam");
+    home.set_up(false).unwrap();
+    let profile = home.file("mujam.conf");
+    let text = fs::read_to_string(&profile).unwrap();
+    assert!(text.contains("newer"), "{text}");
+
+    fs::write(&profile, "edited").unwrap();
+    home.options.program = home.folder.path().join("newest/mujam");
+    home.set_up(false).unwrap();
+    assert_eq!(fs::read_to_string(&profile).unwrap(), "edited");
+
+    assert!(undo(&home.options.record, false).is_err());
+    assert_eq!(fs::read_to_string(&profile).unwrap(), "edited");
+    assert!(home.file("subs2srs_profiles.conf").exists());
+}
+
+#[test]
+fn an_unclear_list_or_a_missing_player_changes_nothing() {
+    let home = Home::new();
+    let list = home.file("subs2srs_profiles.conf");
+    fs::write(&list, "profiles=a\nprofiles=b").unwrap();
+    assert!(home.set_up(false).is_err());
+    fs::remove_file(&list).unwrap();
+    fs::remove_file(home.options.mpv.as_ref().unwrap()).unwrap();
+    assert!(home.set_up(false).is_err());
+    assert!(!list.exists() && !home.file("mujam.conf").exists());
+    assert!(!home.options.record.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_list_is_not_replaced() {
+    let home = Home::new();
+    let target = home.folder.path().join("shared.conf");
+    fs::write(&target, "profiles=Japanese\nactive=Japanese\n").unwrap();
+    std::os::unix::fs::symlink(&target, home.file("subs2srs_profiles.conf")).unwrap();
+    assert!(home.set_up(false).is_err());
+    assert!(!home.file("mujam.conf").exists());
+}
+
+#[test]
+fn the_check_says_what_is_missing() {
+    let home = Home::new();
+    let ok = |name: &str| {
+        let checks = check(&home.options).unwrap();
+        let found = checks.iter().find(|check| check.name.contains(name));
+        let found = found.unwrap_or_else(|| panic!("{name}: {checks:?}"));
+        assert_eq!(found.ok, found.advice.is_empty());
+        found.ok
+    };
+    assert!(ok("mpvacious") && !ok("Profile for mujam") && !ok("list"));
+    home.set_up(false).unwrap();
+    assert!(ok("Profile for mujam") && ok("list") && ok("this mujam") && ok("active"));
+}

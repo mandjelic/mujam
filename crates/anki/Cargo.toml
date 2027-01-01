@@ -1,0 +1,20 @@
+[package]
+name = "anki"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license = "GPL-3.0-or-later"
+publish = false
+description = "The Arabic Anki card of mujam, saved through AnkiConnect"
+
+[dependencies]
+arabic.workspace = true
+base64 = "0.22.1"
+httparse = "1.10.1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,38 @@
+@font-face {
+  font-family: "GDA Arabic";
+  src: local("Noto Naskh Arabic"), local("Noto Naskh Arabic Regular"), local("NotoNaskhArabic-Regular"),
+       local("Scheherazade New"), local("ScheherazadeNew-Regular"),
+       local("Amiri"), local("Amiri-Regular"), local("Geeza Pro");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF;
+  size-adjust: 125%;
+}
+.card {
+  font-family: "GDA Arabic", "Noto Sans", "Noto Naskh Arabic", Arial, sans-serif;
+  font-size: 20px;
+  line-height: 1.6;
+  text-align: center;
+  color: #222;
+  background: #fafafa;
+}
+.card > *, #qa > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+.ar { font-family: "Noto Naskh Arabic", "Scheherazade New", "Amiri", "Geeza Pro", serif; }
+.sentence { font-size: clamp(28px, 5.5vw, 36px); line-height: 2.1; margin-top: 20px; margin-bottom: 20px; text-wrap: balance; isolation: isolate; }
+.sentence b {
+  font-weight: inherit; color: #b3261e; background: #ffe3a3; padding: 0.05em 0.2em; border-radius: 0.2em;
+  position: relative; z-index: -1; /* behind the text: the box reaches into the line above and would hide low vowel marks there */
+}
+.word { font-size: 42px; line-height: 1.7; margin-top: 6px; }
+.sentence-audio { margin-bottom: 8px; }
+.thumbnail img { display: block; margin: 8px auto; max-width: min(100%, 400px); height: auto; }
+.word .audio { font-size: 20px; }
+.gloss { font-size: 22px; }
+.root { font-size: 26px; line-height: 1.6; color: #555; margin-top: 4px; }
+.info { font-size: 17px; color: #666; unicode-bidi: plaintext; }
+.definition { text-align: start; unicode-bidi: plaintext; line-height: 2; margin-top: 16px; padding-top: 12px; border-top: 1px solid #ddd; }
+hr#answer { height: 0; background: none; border: 0; border-top: 1px solid #ccc; margin-top: 8px; margin-bottom: 8px; }
+.card.nightMode { color: #e6e6e6; background: #222; }
+.nightMode .sentence b { color: #ffd166; background: #4a3a12; }
+.nightMode .root { color: #bbb; }
+.nightMode .info { color: #aaa; }
+.nightMode .definition { border-top-color: #444; }
+.nightMode hr#answer { border-top-color: #555; }
