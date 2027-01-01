@@ -350,7 +350,7 @@ fn is_too_nested(html: &str) -> bool {
         };
         if !is_end {
             list.push(name);
-        } else if let Some(at) = list.iter().rposition(|other| is(other)) {
+        } else if let Some(at) = list.iter().rposition(is) {
             if is_formatting {
                 list.remove(at);
             } else {
