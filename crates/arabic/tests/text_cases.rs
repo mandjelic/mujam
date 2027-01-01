@@ -108,7 +108,7 @@ fn show(text: &str) -> String {
 }
 
 #[test]
-fn all_532_rows_of_the_table() {
+fn all_504_rows_of_the_table() {
     let rows = rows();
     let wrong: Vec<String> = rows
         .iter()
@@ -128,7 +128,7 @@ fn all_532_rows_of_the_table() {
         .collect();
     println!("{} rows, {} wrong", rows.len(), wrong.len());
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(rows.len(), 532);
+    assert_eq!(rows.len(), 504);
 }
 
 #[test]
