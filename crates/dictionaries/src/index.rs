@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The index of one dictionary: where the articles of its headwords are, and where its files are.
+//!
+//! The headwords are in a second file, in the form that the Arabic engine reads (`arabic::headwords`). The
+//! engine says how the dictionaries spell a word, and this index leads from such a spelling to the
+//! articles. It also has what the engine leaves out: phrases, and words in other languages.
+//!
+//! ```text
+//! NAME.articles = MAGIC and five parts, joined as `arabic::container` says:
+//!                 about | keys.fst | groups | files.fst | places
+//! about         = `About` as JSON
+//! group         = number of headwords | for each: its text | number of places | the places
+//! place         = start | length
+//! ```
+//!
+//! `keys.fst` leads from a key (`key`) to the place where its group begins, and `files.fst` from the name
+//! of a file (`files::key`) to its place.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
+
+use arabic::container::{self, push_number, push_text, Part};
+use arabic::{headwords, text};
+use fst::{IntoStreamer, Map, MapBuilder, Streamer};
+use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
+
+use crate::files;
+use crate::format::Format;
+use crate::reader::{Place, Reader};
+
+/// To be changed whenever `build` writes something else for the same dictionary.
+const MAGIC: &[u8; 8] = b"MUJMAR01";
+const OTHER_VERSION: &str = "the index was built by another version of Mujam";
+const DAMAGED: &str = headwords::DAMAGED;
+
+/// What the list of dictionaries shows without opening the dictionary.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct About {
+    pub name: String,
+    /// The number of different headwords.
+    pub headwords: u64,
+    pub sources: Vec<Source>,
+}
+
+/// A file of the dictionary as it was when the index was made.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Source {
+    name: String,
+    size: u64,
+    /// In milliseconds since 1970.
+    modified: u64,
+}
+
+impl Source {
+    pub fn all(format: Format, path: &Path) -> Vec<Source> {
+        let sources = format.sources(path).into_iter();
+        sources.filter_map(|path| Source::of(&path)).collect()
+    }
+
+    fn of(path: &Path) -> Option<Source> {
+        let file = fs::metadata(path).ok()?;
+        let modified = file.modified().ok();
+        let modified = modified.and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+        Some(Source {
+            name: path.file_name()?.to_string_lossy().into_owned(),
+            size: file.len(),
+            modified: modified.map_or(0, |time| time.as_millis() as u64),
+        })
+    }
+}
+
+/// Under what a headword is filed: without vowel marks, capitals and repeated spaces.
+pub fn key(headword: &str) -> String {
+    let bare = text::skeleton(headword).to_lowercase();
+    bare.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Where the two files of a dictionary are.
+#[derive(Clone, Debug)]
+pub struct Paths {
+    pub words: PathBuf,
+    pub articles: PathBuf,
+}
+
+impl Paths {
+    pub fn new(folder: &Path, id: &str) -> Paths {
+        Paths {
+            words: folder.join(format!("{id}.words")),
+            articles: folder.join(format!("{id}.articles")),
+        }
+    }
+}
+
+/// Reads a whole dictionary and writes its index.
+pub fn build(reader: &dyn Reader, sources: Vec<Source>, paths: &Paths) -> Result<(), String> {
+    let mut entries: Vec<(String, String, Place)> = Vec::new();
+    reader.headwords(&mut |headword, place| {
+        let headword: String = headword.trim().nfc().collect();
+        let key = key(&headword);
+        if !key.is_empty() {
+            entries.push((key, headword, place));
+        }
+    })?;
+    // Places after each other in the dictionary stay in this order, because it can mean something: the
+    // first article of a word is often the most important one.
+    entries.sort_unstable();
+    entries.dedup();
+    let mut places: Vec<(String, Place)> = Vec::new();
+    reader.files(&mut |name, place| {
+        places.extend(files::key(name).map(|key| (key, place)));
+    })?;
+    places.sort();
+    places.dedup_by(|a, b| a.0 == b.0);
+
+    let different = entries.chunk_by(|a, b| a.1 == b.1);
+    let (words, _) = headwords::compile(different.map(|same| same[0].1.as_str()))?;
+    let articles = join(reader.name(), sources, &entries, &places)
+        .map_err(|error| format!("cannot build the index of a dictionary: {error}"))?;
+    for (path, content) in [(&paths.words, words), (&paths.articles, articles)] {
+        container::replace_file(path, &content)
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+    }
+    Ok(())
+}
+
+fn join(
+    name: String,
+    sources: Vec<Source>,
+    entries: &[(String, String, Place)],
+    files: &[(String, Place)],
+) -> Result<Vec<u8>, fst::Error> {
+    let push_place = |bytes: &mut Vec<u8>, place: &Place| {
+        push_number(bytes, place.start);
+        push_number(bytes, u64::from(place.length));
+    };
+    let mut headwords = 0;
+    let mut groups = Vec::new();
+    let mut keys = MapBuilder::memory();
+    for group in entries.chunk_by(|a, b| a.0 == b.0) {
+        keys.insert(&group[0].0, groups.len() as u64)?;
+        push_number(
+            &mut groups,
+            group.chunk_by(|a, b| a.1 == b.1).count() as u64,
+        );
+        for same in group.chunk_by(|a, b| a.1 == b.1) {
+            headwords += 1;
+            push_text(&mut groups, &same[0].1);
+            push_number(&mut groups, same.len() as u64);
+            for (_, _, place) in same {
+                push_place(&mut groups, place);
+            }
+        }
+    }
+    let mut places = Vec::new();
+    let mut names = MapBuilder::memory();
+    for (name, place) in files {
+        names.insert(name, places.len() as u64)?;
+        push_place(&mut places, place);
+    }
+    let about = About {
+        name,
+        headwords,
+        sources,
+    };
+    let about = serde_json::to_vec(&about).expect("it has only texts and numbers");
+    let parts = [
+        about,
+        keys.into_inner()?,
+        groups,
+        names.into_inner()?,
+        places,
+    ];
+    Ok(container::join(MAGIC, &parts))
+}
+
+/// The opened index of a dictionary. As in the engine, damage is noticed only where it is read, and then a
+/// function panics.
+pub struct Index {
+    pub about: About,
+    pub words: Arc<headwords::Index>,
+    keys: Map<Part>,
+    groups: Part,
+    files: Map<Part>,
+    places: Part,
+}
+
+/// A headword with its articles.
+#[derive(Debug, PartialEq)]
+pub struct Headword<'a> {
+    pub text: &'a str,
+    pub places: Vec<Place>,
+}
+
+impl Index {
+    pub fn open(paths: &Paths) -> Result<Index, String> {
+        let words = Arc::new(headwords::Index::open(&paths.words)?);
+        let file = container::map(&paths.articles)
+            .map_err(|error| format!("cannot read {}: {error}", paths.articles.display()))?;
+        let [about, keys, groups, files, places] =
+            container::owned_parts(Arc::new(file), MAGIC, OTHER_VERSION, DAMAGED)?;
+        let map = |part: Part| Map::new(part).map_err(|_| DAMAGED);
+        Ok(Index {
+            about: serde_json::from_slice(about.as_ref()).map_err(|_| DAMAGED)?,
+            words,
+            keys: map(keys)?,
+            groups,
+            files: map(files)?,
+            places,
+        })
+    }
+
+    /// The headwords that are the same without vowel marks and capitals.
+    pub fn group(&self, key: &str) -> Vec<Headword<'_>> {
+        let Some(start) = self.keys.get(key) else {
+            return Vec::new();
+        };
+        self.group_at(start).expect(DAMAGED)
+    }
+
+    fn group_at(&self, start: u64) -> Option<Vec<Headword<'_>>> {
+        let mut groups = container::Reader(self.groups.as_ref().get(start as usize..)?);
+        let mut group = Vec::new();
+        for _ in 0..groups.number()? {
+            let text = groups.text()?;
+            let mut places = Vec::new();
+            for _ in 0..groups.number()? {
+                places.push(place(&mut groups)?);
+            }
+            group.push(Headword { text, places });
+        }
+        Some(group)
+    }
+
+    /// The articles of a headword that is spelled exactly so.
+    pub fn places(&self, headword: &str) -> Vec<Place> {
+        let group = self.group(&key(headword)).into_iter();
+        let mut same = group.filter(|found| found.text == headword);
+        same.next().map(|found| found.places).unwrap_or_default()
+    }
+
+    /// The place of a file inside the dictionary.
+    pub fn file(&self, name: &str) -> Option<Place> {
+        let start = self.files.get(files::key(name)?)?;
+        let places = self.places.as_ref().get(start as usize..);
+        Some(place(&mut container::Reader(places.expect(DAMAGED))).expect(DAMAGED))
+    }
+
+    /// The first keys in alphabetical order that begin so.
+    pub fn keys_from(&self, start: &str, limit: usize) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut keys = self.keys.range().ge(start).into_stream();
+        while let Some((key, _)) = keys.next() {
+            if found.len() == limit || !key.starts_with(start.as_bytes()) {
+                break;
+            }
+            found.push(String::from_utf8_lossy(key).into_owned());
+        }
+        found
+    }
+}
+
+fn place(bytes: &mut container::Reader) -> Option<Place> {
+    Some(Place {
+        start: bytes.number()?,
+        length: bytes.number()? as u32,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reader::Article;
+
+    struct Sample;
+
+    fn at(start: u64) -> Place {
+        Place { start, length: 7 }
+    }
+
+    impl Reader for Sample {
+        fn name(&self) -> String {
+            "قاموس".to_string()
+        }
+
+        fn headwords(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+            for (headword, start) in [
+                ("كِتَاب", 300),
+                ("كتاب", 200),
+                ("كتاب ", 100),
+                ("كتاب", 200),
+                ("بيت  المال", 1),
+                ("Book", 1 << 48),
+                ("", 2),
+            ] {
+                each(headword, at(start));
+            }
+            Ok(())
+        }
+
+        fn article(&self, _: Place, _: &str) -> Result<Article, String> {
+            Err("not asked".to_string())
+        }
+
+        fn files(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+            each("\\Img\\A.png", at(5));
+            Ok(())
+        }
+
+        fn file_beside(&self, _: &str) -> Option<Vec<u8>> {
+            None
+        }
+    }
+
+    #[test]
+    fn headwords_and_files_are_found_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = Paths::new(folder.path(), "id");
+        let source = Source {
+            name: "a.dsl".to_string(),
+            size: 1,
+            modified: 2,
+        };
+        build(&Sample, vec![source.clone()], &paths).unwrap();
+        let index = Index::open(&paths).unwrap();
+        let about = About {
+            name: "قاموس".to_string(),
+            headwords: 4,
+            sources: vec![source],
+        };
+        assert_eq!(index.about, about);
+        assert_eq!(index.words.counts.words, 2);
+        assert_eq!(index.places("كتاب"), [at(100), at(200)]);
+        assert_eq!(index.places("كِتَاب"), [at(300)]);
+        assert_eq!(index.places("كُتَاب"), []);
+        let group = index.group(&key("كُتَاب"));
+        let group: Vec<&str> = group.iter().map(|headword| headword.text).collect();
+        assert_eq!(group, ["كتاب", "كِتَاب"]);
+        assert_eq!(index.group(&key("بيتُ المال")).len(), 1);
+        assert_eq!(index.group("book")[0].places, [at(1 << 48)]);
+        assert_eq!(index.keys_from("ك", 5), ["كتاب"]);
+        assert_eq!(index.keys_from("", 2), ["book", "بيت المال"]);
+        assert_eq!(index.file("img/a.PNG"), Some(at(5)));
+        assert_eq!(index.file("img/b.png"), None);
+    }
+
+    #[test]
+    fn a_damaged_index_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = Paths::new(folder.path(), "id");
+        assert!(Index::open(&paths).is_err());
+        build(&Sample, Vec::new(), &paths).unwrap();
+        let content = fs::read(&paths.articles).unwrap();
+        fs::write(&paths.articles, &content[..content.len() - 8]).unwrap();
+        assert_eq!(Index::open(&paths).err().unwrap(), DAMAGED);
+        fs::write(&paths.articles, [b"MUJMAR00", &content[8..]].concat()).unwrap();
+        assert_eq!(Index::open(&paths).err().unwrap(), OTHER_VERSION);
+    }
+}

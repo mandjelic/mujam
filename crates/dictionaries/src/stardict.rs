@@ -185,10 +185,15 @@ fn part(kind: u8, content: &[u8]) -> String {
     let content = String::from_utf8_lossy(content);
     let content = content.trim_end_matches('\0');
     match kind {
-        b'h' | b'g' => format!(
-            "<div class=\"sd-{}\" dir=\"auto\">{content}</div>",
-            kind as char
-        ),
+        b'h' | b'g' => {
+            // Many dictionaries were made out of plain text and have bare line breaks. In real HTML most
+            // stand behind a tag, and there they mean nothing.
+            let is_plain =
+                content.contains('\n') && ![">\n", ">\r\n"].iter().any(|end| content.contains(end));
+            let lines = if is_plain { " sd-lines" } else { "" };
+            let kind = kind as char;
+            format!("<div class=\"sd-{kind}{lines}\" dir=\"auto\">{content}</div>")
+        }
         b'x' => format!("<div class=\"sd-x\" dir=\"auto\">{}</div>", xdxf(content)),
         b'm' | b'l' => plain(content),
         b't' | b'y' => format!("<div class=\"sd-t\">[{}]</div>", html_escape(content)),
@@ -295,6 +300,18 @@ mod tests {
         });
         result.unwrap();
         found
+    }
+
+    #[test]
+    fn bare_line_breaks_are_shown() {
+        for (text, class) in [
+            ("type\nwrite", "sd-h sd-lines"),
+            ("<p>type</p>\n<p>write\nagain</p>", "sd-h"),
+            ("type", "sd-h"),
+        ] {
+            let expected = format!("<div class=\"{class}\" dir=\"auto\">{text}</div>");
+            assert_eq!(part(b'h', text.as_bytes()), expected);
+        }
     }
 
     #[test]
