@@ -2,12 +2,12 @@
 
 import { ask, find, make, sentence as asSentence, show } from './backend.js';
 import { selectedText, showEntries } from './entries.js';
-import { listFound, markPast, openPastWith, remember } from './panel.js';
+import { listFound, markPast, openPastWith, rememberInput, rememberWord } from './panel.js';
 import { closeSuggestions, suggestFor } from './suggestions.js';
 
 /**
- * What is on the page: `{ sentence, place, text, reading, root }`. `text` is a word that is not in the
- * sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
+ * What is on the page: `{ input, sentence, place, text, reading, root }`. `input` is what was asked for, and `text`
+ * a word that is not in the sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
  */
 let view = {};
 /** The views to which Back and Forward lead. */
@@ -73,6 +73,17 @@ function setView(next) {
   view = next;
 }
 
+const wordsOf = sentence => sentence.pieces.flatMap((piece, place) => piece.is_word ? [place] : []);
+
+/** How a text looks at first. A single word is looked up at once. */
+function firstView(sentence) {
+  const places = wordsOf(sentence);
+  // A text without an Arabic word can still be a headword, in an English dictionary of Arabic.
+  return places.length
+    ? { input: sentence.text, sentence, place: places.length === 1 ? places[0] : null }
+    : { input: sentence.text, text: sentence.text };
+}
+
 /** Opens a text as the sentence. A single word is looked up at once. */
 export async function openSentence(text) {
   if (find('look-up').hidden) openPage('look-up');
@@ -87,12 +98,9 @@ export async function openSentence(text) {
     if (mine !== turn) return;
     if (!sentence.text) return;
     field.value = sentence.text;
-    const places = sentence.pieces.flatMap((piece, place) => piece.is_word ? [place] : []);
-    // A text without an Arabic word can still be a headword, in an English dictionary of Arabic.
-    setView(places.length
-      ? { sentence, place: places.length === 1 ? places[0] : null }
-      : { text: sentence.text });
-    await draw({ isNew: true });
+    setView(firstView(sentence));
+    rememberInput(view.input);
+    await draw();
     field.select();
   } catch (error) {
     // Without the database the page says already what to do.
@@ -128,22 +136,25 @@ function move(from, to) {
   if (!from.length) return;
   to.push(view);
   view = from.pop();
-  field.value = view.sentence?.text ?? view.text;
+  field.value = view.input;
   draw();
 }
 const back = () => move(before, after);
 const forward = () => move(after, before);
 
-/** Opens a word of the history, in the sentence where it was. */
-async function openPast({ sentence: text, place, text: word, reading }) {
+/** Opens a sentence of the history, and the word that was clicked in it. */
+async function openPast(input, word) {
   if (find('look-up').hidden) openPage('look-up');
   const mine = ++turn;
   opening += 1;
   try {
-    const sentence = text && await ask('read_sentence', { text });
+    const sentence = await ask('read_sentence', { text: input });
     if (mine !== turn) return;
-    setView({ sentence: sentence || undefined, place, text: word ?? undefined, reading: reading ?? undefined });
-    field.value = text || word;
+    const first = firstView(sentence);
+    setView(word
+      ? { input: first.input, sentence: first.sentence, place: word.place, text: word.text, reading: word.reading }
+      : first);
+    field.value = input;
     await draw();
   } catch (error) {
     if (await showStart() && mine === turn) show('problem', asSentence(error));
@@ -206,7 +217,7 @@ function setSources(list) {
   listFound(Array.from(new Map(list.map(source => [source.section(), source.name]))));
 }
 
-/** Draws the view. `isNew` puts its word into the history, and `isSame` stays where the reader is on the page. */
+/** Draws the view. `isNew` puts its word under the sentence in the history, and `isSame` stays where the reader is on the page. */
 async function draw({ isNew = false, isSame = false } = {}) {
   const mine = ++turn;
   drawSentence();
@@ -219,7 +230,7 @@ async function draw({ isNew = false, isSame = false } = {}) {
     find('word').hidden = true;
     find('entries').replaceChildren();
     setSources([]);
-    markPast('');
+    markPast(view.input);
     return;
   }
   try {
@@ -236,11 +247,10 @@ async function draw({ isNew = false, isSame = false } = {}) {
     find('word').hidden = false;
     // The entries of a root belong to a word that is in the history already.
     if (isNew && !view.root && (found.word || found.entries.length)) {
-      const { sentence, place, text, reading } = view;
-      remember({ label: shownWord, sentence: sentence?.text, place, text, reading });
-    } else {
-      markPast(shownWord);
+      const { place, text, reading } = view;
+      rememberWord(view.input, { label: shownWord, place, text, reading });
     }
+    markPast(view.input, shownWord);
     // A phrase or a word of another language makes no card of its own.
     canSave = Boolean(found.word);
     setSources(showEntries(find('entries'), found.entries, { names, style: list.style }, {
@@ -321,6 +331,10 @@ field.addEventListener('keydown', event => {
   }
 });
 suggestFor(field, openSentence);
+// The sentence stays at the top while the reader scrolls, and a jump must not end under it.
+new ResizeObserver(() => {
+  find('pages').style.scrollPaddingTop = `${find('panel').offsetHeight}px`;
+}).observe(find('panel'));
 find('save-plain').addEventListener('click', () => save(null));
 find('back').addEventListener('click', back);
 find('forward').addEventListener('click', forward);
