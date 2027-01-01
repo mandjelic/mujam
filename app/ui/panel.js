@@ -1,0 +1,109 @@
+// The side panel: the dictionaries that have the word on the page, and the history. The web view keeps the history, and
+// whether the panel is open, until the next start.
+
+import { find, make } from './backend.js';
+
+const HISTORY = 'sentences';
+const IS_OPEN = 'side-open';
+const MOST = 1000;
+
+/** What the web view has kept under a name. A damaged value counts as none. */
+function kept(name) {
+  try {
+    return JSON.parse(localStorage.getItem(name));
+  } catch {
+    return null;
+  }
+}
+
+function keep(name, value) {
+  try {
+    localStorage.setItem(name, JSON.stringify(value));
+  } catch {
+    // There is no room for more. The list stays until the program ends.
+  }
+}
+
+/**
+ * The newest sentence first: `{ input, words }`. `input` is a text from the field or from mpv, and `words` are those
+ * that were clicked since, in that order: `{ label, place, text, reading }`.
+ */
+let past = [kept(HISTORY)].flat().filter(one => typeof one?.input === 'string' && Array.isArray(one.words));
+let current = {};
+let open = () => {};
+
+function draw() {
+  find('history-empty').hidden = past.length > 0;
+  find('history-clear').hidden = !past.length;
+  const row = (input, word, isCurrent) => make('li', {}, make('button', {
+    type: 'button',
+    class: word ? 'word' : 'sentence-row',
+    dir: 'auto',
+    title: word ? null : input,
+    'aria-current': isCurrent && 'true',
+    onclick: () => open(input, word),
+  }, word ? word.label : input));
+  find('history-list').replaceChildren(...past.flatMap(({ input, words }) => {
+    const isHere = input === current.input;
+    const word = isHere && words.find(one => one.label === current.label);
+    return [row(input, null, isHere && !word), ...words.map(one => row(input, one, one === word))];
+  }));
+  find('history-list').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Puts a sentence at the top of the list. It stands there once and keeps its words. */
+export function rememberInput(input) {
+  const known = past.find(one => one.input === input);
+  past = [known || { input, words: [] }, ...past.filter(one => one !== known)].slice(0, MOST);
+  keep(HISTORY, past);
+}
+
+/** Puts a clicked word under its sentence. */
+export function rememberWord(input, word) {
+  // The list can have been cleared since the sentence came.
+  if (!past.some(one => one.input === input)) rememberInput(input);
+  const { words } = past.find(one => one.input === input);
+  if (!words.some(one => one.label === word.label)) words.push(word);
+  keep(HISTORY, past);
+}
+
+/** Marks what is on the page: a word, or only its sentence. */
+export function markPast(input, label) {
+  current = { input, label };
+  draw();
+}
+
+/** `open(input, word)` is called with what the reader clicks. `word` is missing for a sentence. */
+export function openPastWith(handle) { open = handle; }
+
+/** Lists dictionaries, each with its name and the element to which a click leads. */
+export function listFound(sections) {
+  find('found').hidden = !sections.length;
+  find('found-list').replaceChildren(...sections.map(([element, name]) => make('li', {}, make('button', {
+    type: 'button',
+    dir: 'auto',
+    title: name,
+    onclick: () => {
+      // One near the end cannot come to the top, so its name is marked.
+      for (const [other] of sections) other.classList.toggle('chosen', other === element);
+      element.scrollIntoView();
+    },
+  }, name))));
+}
+
+function setOpen(isOpen) {
+  find('side').hidden = !isOpen;
+  find('side-toggle').setAttribute('aria-expanded', String(isOpen));
+}
+find('side-toggle').addEventListener('click', () => {
+  const isOpen = find('side').hidden;
+  setOpen(isOpen);
+  keep(IS_OPEN, isOpen);
+});
+find('history-clear').addEventListener('click', () => {
+  past = [];
+  localStorage.removeItem(HISTORY);
+  draw();
+});
+setOpen(kept(IS_OPEN) === true);
+draw();

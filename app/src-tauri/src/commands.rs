@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::settings::Settings;
+use crate::settings::{Settings, Theme};
 use crate::state::State;
 use crate::{resources, video, view};
 
@@ -224,6 +224,14 @@ pub fn settings(state: App) -> Result<Settings, String> {
 pub fn save_settings(state: App, settings: Settings) -> Result<(), String> {
     settings.anki.check()?;
     state.change_settings(|saved| saved.anki = settings.anki)
+}
+
+/// Chooses the colours of the window, now and for the next start.
+#[tauri::command(async)]
+pub fn set_theme(app: AppHandle, state: App, theme: Theme) -> Result<(), String> {
+    state.change_settings(|saved| saved.window.theme = theme)?;
+    app.set_theme(theme.fixed());
+    Ok(())
 }
 
 /// Whether a word also brings the entries of its root.

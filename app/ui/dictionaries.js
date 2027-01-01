@@ -50,7 +50,7 @@ async function drawList() {
   find('folder-list').replaceChildren(...folders.map(path => make('li', {},
     make('span', { class: 'name' }, path),
     make('button', {
-      type: 'button', class: 'button button-quiet control', 'aria-label': `Remove ${path} from the list`,
+      type: 'button', class: 'button button-quiet', 'aria-label': `Remove ${path} from the list`,
       onclick: event => read(event.currentTarget, 'remove_folder', { path }),
     }, 'Remove'))));
 }

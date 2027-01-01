@@ -2,14 +2,17 @@
 
 import { ask, find, make, sentence as asSentence, show } from './backend.js';
 import { selectedText, showEntries } from './entries.js';
+import { listFound, markPast, openPastWith, rememberInput, rememberWord } from './panel.js';
 import { closeSuggestions, suggestFor } from './suggestions.js';
 
 /**
- * What is on the page: `{ sentence, place, text, reading, root }`. `text` is a word that is not in the
- * sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
+ * What is on the page: `{ input, sentence, place, text, reading, root }`. `input` is what was asked for, and `text`
+ * a word that is not in the sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
  */
 let view = {};
+/** The views to which Back and Forward lead. */
 let before = [];
+let after = [];
 let sources = [];
 let openPage;
 /** Counts the lookups, so that a slow answer does not replace a newer one. */
@@ -49,16 +52,41 @@ find('start-button').addEventListener('click', () => openPage('dictionaries'));
 /** Draws the page again, after the dictionaries or the colours have changed. */
 export async function refresh() {
   const mine = turn;
+  allowMoving();
   await showStart();
   if (opening || (!view.sentence && view.text == null)) return;
   const sentence = view.sentence && await ask('read_sentence', { text: view.sentence.text });
   if (opening || mine !== turn) return;
   view.sentence = sentence;
-  await draw();
+  await draw({ isSame: true });
+}
+
+function allowMoving() {
+  find('back').disabled = !before.length;
+  find('forward').disabled = !after.length;
+}
+
+/** Makes this the view. The one before it stays within reach of Back. */
+function setView(next) {
+  if (hasWord() || view.sentence) before.push(view);
+  after = [];
+  view = next;
+}
+
+const wordsOf = sentence => sentence.pieces.flatMap((piece, place) => piece.is_word ? [place] : []);
+
+/** How a text looks at first. A single word is looked up at once. */
+function firstView(sentence) {
+  const places = wordsOf(sentence);
+  // A text without an Arabic word can still be a headword, in an English dictionary of Arabic.
+  return places.length
+    ? { input: sentence.text, sentence, place: places.length === 1 ? places[0] : null }
+    : { input: sentence.text, text: sentence.text };
 }
 
 /** Opens a text as the sentence. A single word is looked up at once. */
 export async function openSentence(text) {
+  if (find('look-up').hidden) openPage('look-up');
   const mine = ++turn;
   opening += 1;
   closeSuggestions();
@@ -70,12 +98,8 @@ export async function openSentence(text) {
     if (mine !== turn) return;
     if (!sentence.text) return;
     field.value = sentence.text;
-    const places = sentence.pieces.flatMap((piece, place) => piece.is_word ? [place] : []);
-    before = [];
-    // A text without an Arabic word can still be a headword, in an English dictionary of Arabic.
-    view = places.length
-      ? { sentence, place: places.length === 1 ? places[0] : null }
-      : { text: sentence.text };
+    setView(firstView(sentence));
+    rememberInput(view.input);
     await draw();
     field.select();
   } catch (error) {
@@ -87,9 +111,8 @@ export async function openSentence(text) {
 }
 
 function go(change) {
-  before.push(view);
-  view = { ...view, text: undefined, reading: undefined, root: undefined, ...change };
-  return draw();
+  setView({ ...view, text: undefined, reading: undefined, root: undefined, ...change });
+  return draw({ isNew: true });
 }
 
 /**
@@ -104,11 +127,42 @@ async function lookUp(text) {
   await go(belongs ? { reading: view.reading, root: text } : { place: null, text });
 }
 
-function back() {
-  if (!before.length) return;
-  view = before.pop();
+/** Goes to the last view of one list and puts the present one on the other. */
+function move(from, to) {
+  if (find('look-up').hidden) {
+    openPage('look-up');
+    return;
+  }
+  if (!from.length) return;
+  to.push(view);
+  view = from.pop();
+  field.value = view.input;
   draw();
 }
+const back = () => move(before, after);
+const forward = () => move(after, before);
+
+/** Opens a sentence of the history, and the word that was clicked in it. */
+async function openPast(input, word) {
+  if (find('look-up').hidden) openPage('look-up');
+  const mine = ++turn;
+  opening += 1;
+  try {
+    const sentence = await ask('read_sentence', { text: input });
+    if (mine !== turn) return;
+    const first = firstView(sentence);
+    setView(word
+      ? { input: first.input, sentence: first.sentence, place: word.place, text: word.text, reading: word.reading }
+      : first);
+    field.value = input;
+    await draw();
+  } catch (error) {
+    if (await showStart() && mine === turn) show('problem', asSentence(error));
+  } finally {
+    opening -= 1;
+  }
+}
+openPastWith(openPast);
 
 function drawSentence() {
   find('panel').hidden = !view.sentence;
@@ -158,18 +212,25 @@ function drawWord(word, hasEntries) {
   ] : []));
 }
 
-async function draw() {
+function setSources(list) {
+  sources = list;
+  listFound(Array.from(new Map(list.map(source => [source.section(), source.name]))));
+}
+
+/** Draws the view. `isNew` puts its word under the sentence in the history, and `isSame` stays where the reader is on the page. */
+async function draw({ isNew = false, isSame = false } = {}) {
   const mine = ++turn;
   drawSentence();
-  find('back').hidden = !before.length;
+  allowMoving();
+  if (!isSame) find('pages').scrollTop = 0;
   isDrawn = false;
-  find('save').disabled = true;
   if (!isSaving) find('saved').replaceChildren();
   show('problem', '');
   if (!hasWord()) {
     find('word').hidden = true;
     find('entries').replaceChildren();
-    sources = [];
+    setSources([]);
+    markPast(view.input);
     return;
   }
   try {
@@ -184,39 +245,44 @@ async function draw() {
     const names = new Map(list.dictionaries.map(one => [one.id, one.name]));
     drawWord(found.word, found.entries.length > 0);
     find('word').hidden = false;
+    // The entries of a root belong to a word that is in the history already.
+    if (isNew && !view.root && (found.word || found.entries.length)) {
+      const { place, text, reading } = view;
+      rememberWord(view.input, { label: shownWord, place, text, reading });
+    }
+    markPast(view.input, shownWord);
     // A phrase or a word of another language makes no card of its own.
     canSave = Boolean(found.word);
-    sources = showEntries(find('entries'), found.entries, { names, style: list.style }, {
-      lookUp, save, key: shortcuts, problem: error => show('problem', asSentence(error)),
-    });
-    if (!canSave) for (const button of find('entries').querySelectorAll('header button')) button.hidden = true;
-    find('save-plain').hidden = !canSave || !sources.length;
+    setSources(showEntries(find('entries'), found.entries, { names, style: list.style }, {
+      lookUp, save: source => save(source, source.selected()), key: shortcuts, problem: error => show('problem', asSentence(error)),
+    }));
+    if (!canSave) for (const button of find('entries').querySelectorAll('.save')) button.hidden = true;
+    find('save-plain').hidden = !canSave;
     isDrawn = true;
     allowSaving();
   } catch (error) {
     if (mine !== turn) return;
     find('word').hidden = true;
     find('entries').replaceChildren();
-    sources = [];
+    setSources([]);
     show('problem', asSentence(error));
   }
 }
 
-/** The dictionary for a card when the reader names none. One about the word goes before one about its root. */
+/** The entry for a card when the reader names none. One about the word goes before one about its root. */
 const favourite = () => sources.find(source => source.fits) || sources[0];
 
 function allowSaving() {
-  const buttons = [find('save'), find('save-plain'), ...find('entries').querySelectorAll('header button')];
+  const buttons = [find('save-plain'), ...find('entries').querySelectorAll('.save')];
   for (const one of buttons) one.disabled = isSaving || !isDrawn || !canSave;
 }
 
-/** Saves a card with the selected text, else with the text of the given dictionary. */
-async function save(source) {
+/** Saves a card with the selected text, else with the text of the given entry. */
+async function save(source, selected = '') {
   if (isSaving || !isDrawn || !canSave) return;
   const status = find('saved');
   const word = shownWord;
   const saved = view;
-  const selected = source === null ? '' : selectedText();
   const definition = selected || source?.text() || '';
   const card = { target: target(), definition, sound: source?.sound() || null };
   isSaving = true;
@@ -228,7 +294,7 @@ async function save(source) {
     const what = selected ? 'the selected text' : source ? source.name : 'no definition';
     const open = make('button', {
       type: 'button',
-      class: 'button button-quiet control',
+      class: 'button button-quiet',
       onclick: () => ask('show_card', { note }).catch(error => status.replaceChildren(asSentence(error))),
     }, 'Show in Anki');
     answer = [`Saved with ${what}.`, ' ', open];
@@ -247,26 +313,37 @@ find('ask').addEventListener('submit', event => {
   event.preventDefault();
   openSentence(field.value);
 });
-// A line break in the field would be of no use, because a sentence is one line.
+// The field has one line. Pasted text can have more.
+field.addEventListener('input', () => {
+  if (!/[\r\n]/.test(field.value)) return;
+  const place = field.selectionStart;
+  field.value = field.value.replace(/[\r\n]/g, ' ');
+  field.setSelectionRange(place, place);
+});
 field.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.isComposing && !event.defaultPrevented) {
     event.preventDefault();
     openSentence(field.value);
+  } else if (event.key === 'PageDown' || event.key === 'PageUp') {
+    event.preventDefault();
+    const pages = find('pages');
+    pages.scrollBy(0, (event.key === 'PageDown' ? 0.9 : -0.9) * pages.clientHeight);
   }
 });
 suggestFor(field, openSentence);
-// The button must not take the selection away before `save` has read it.
-find('save').addEventListener('mousedown', event => event.preventDefault());
-find('save').addEventListener('click', () => save(favourite()));
+// The sentence stays at the top while the reader scrolls, and a jump must not end under it.
+new ResizeObserver(() => {
+  find('pages').style.scrollPaddingTop = `${find('panel').offsetHeight}px`;
+}).observe(find('panel'));
 find('save-plain').addEventListener('click', () => save(null));
 find('back').addEventListener('click', back);
+find('forward').addEventListener('click', forward);
 
 function shortcuts(event) {
-  if (find('look-up').hidden) return;
   const withControl = event.ctrlKey && !event.altKey && !event.shiftKey;
-  if (withControl && event.code === 'KeyS') {
+  if (withControl && event.code === 'KeyS' && !find('look-up').hidden) {
     event.preventDefault();
-    save(favourite());
+    save(favourite(), selectedText());
   } else if (withControl && event.code === 'KeyL') {
     event.preventDefault();
     field.focus();
@@ -274,7 +351,13 @@ function shortcuts(event) {
   } else if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault();
     back();
+  } else if (event.altKey && event.key === 'ArrowRight') {
+    event.preventDefault();
+    forward();
   }
 }
 document.addEventListener('keydown', shortcuts);
-document.addEventListener('mouseup', event => { if (event.button === 3) back(); });
+document.addEventListener('mouseup', event => {
+  if (event.button === 3) back();
+  else if (event.button === 4) forward();
+});

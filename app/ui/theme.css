@@ -1,0 +1,22 @@
+/* The colours and fonts of the window. Each colour has a light and a dark value, and `color-scheme` chooses. It
+   follows the system, or the setting: the program passes that on to the web view. */
+:root {
+  color-scheme: light dark;
+  --chrome: light-dark(#f0f0f0, #2a2a2a);
+  --surface: light-dark(#ffffff, #1e1e1e);
+  --ink: light-dark(#1b1b1b, #dedede);
+  --ink-muted: light-dark(#616161, #a3a3a3);
+  --rule: light-dark(#d6d6d6, #3c3c3c);
+  --field-border: light-dark(#8c8c8c, #757575);
+  --hover: light-dark(#e0e0e0, #3a3a3a);
+  --accent: light-dark(#1a5fb4, #82b4f5);
+  --selected: light-dark(#d5e4f7, #2d4460);
+  --error: light-dark(#b3261e, #ff9c91);
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  --font-arabic: "Mujam Naskh", "Scheherazade New", Amiri, "Geeza Pro", serif;
+}
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/ibm-plex-sans-latin-400.woff2") format("woff2"); font-weight: 400; unicode-range: U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+202F, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/ibm-plex-sans-latin-ext-400.woff2") format("woff2"); font-weight: 400; unicode-range: U+100-130, U+132-151, U+154-17F, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+218-21B, U+237, U+259, U+2020, U+2113; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fonts/ibm-plex-sans-latin-600.woff2") format("woff2"); font-weight: 600; unicode-range: U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+202F, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Mujam Naskh"; src: url("fonts/mujam-naskh-400.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Mujam Naskh"; src: url("fonts/mujam-naskh-700.woff2") format("woff2"); font-weight: 700; }

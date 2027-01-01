@@ -1,6 +1,7 @@
-// The entries of the dictionaries. Each dictionary has a frame of its own, so its styles reach nothing else.
+// The entries of the dictionaries. Each entry has a frame of its own, so its styles reach nothing else.
 
 import { make } from './backend.js';
+import { fitToDark } from './colours.js';
 
 /** The content policy of a frame. The page has one as well, and both apply. No script of a dictionary runs. */
 const POLICY = "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
@@ -25,20 +26,27 @@ export async function play(address) {
   await player.play();
 }
 
+/** Waits for the stylesheets of a page. WebKitGTK can say that a frame has loaded before they are there. */
+const styled = page => Promise.all(Array.from(page.querySelectorAll('link[rel~="stylesheet"]'), link =>
+  link.sheet || new Promise(done => {
+    link.addEventListener('load', done, { once: true });
+    link.addEventListener('error', done, { once: true });
+  })));
+
 /**
- * Shows entries in a frame.
+ * Shows an entry in a frame.
  * `on.lookUp(text)` is called for a link or a double click, `on.problem(error)` when a sound fails, and
  * `on.key(event)` for every key that is pressed in the frame.
  */
-function frameOf(entries, title, style, on) {
+function frameOf(entry, title, style, on) {
   const frame = make('iframe', { title, sandbox: 'allow-same-origin allow-scripts' });
-  const onDark = document.documentElement.dataset.theme === 'dark' ? ' class="on-dark-page"' : '';
-  const articles = entries.map(entry => `<article>${entry.html}</article>`).join('\n');
-  frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8">
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  frame.srcdoc = `<!DOCTYPE html><html${isDark ? ' class="dark"' : ''}><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
-<style>${style}</style><link rel="stylesheet" href="entry.css"></head><body${onDark}>${articles}</body></html>`;
+<style>${style}</style><link rel="stylesheet" href="entry.css"></head><body><article>${entry.html}</article></body></html>`;
   frame.addEventListener('load', () => {
     const inside = frame.contentDocument;
+    if (isDark) styled(inside).then(() => fitToDark(inside.body));
     const fit = () => { frame.style.height = `${Math.ceil(inside.body.getBoundingClientRect().height)}px`; };
     new ResizeObserver(fit).observe(inside.body);
     fit();
@@ -78,16 +86,18 @@ function soundOf(frame) {
   return Array.from(links, link => link.getAttribute('href')).find(isSound) || null;
 }
 
-/** What the reader has selected in an entry. */
-export function selectedText() {
-  const frames = Array.from(document.querySelectorAll('#entries iframe'));
-  return frames.map(frame => frame.contentWindow.getSelection().toString().trim()).find(Boolean) || '';
-}
+/** What the reader has selected in one of these frames. */
+const selectedIn = frames =>
+  frames.map(frame => frame.contentWindow?.getSelection().toString().trim()).find(Boolean) || '';
+
+/** What the reader has selected in any entry. */
+export const selectedText = () => selectedIn(Array.from(document.querySelectorAll('#entries iframe')));
 
 /**
  * Makes the sections of all dictionaries. `names` leads from an id to a name, and `style` is for the
- * entries of dictionaries that have no stylesheet.
- * Returns what a card needs of each: its text, a recording, and whether it is about the word itself.
+ * entries of dictionaries that have no stylesheet. Each entry has a button that calls `on.save` with what a
+ * card needs of it: its text, what is selected in it, and a recording.
+ * Returns the same for all of them but those under "Other meanings", and whether each is about the word itself.
  */
 export function showEntries(parent, entries, { names, style }, on) {
   const groups = Map.groupBy
@@ -98,23 +108,47 @@ export function showEntries(parent, entries, { names, style }, on) {
     const name = names.get(id) || id;
     let best = all.filter(entry => entry.matches);
     let others = all.filter(entry => !entry.matches);
-    const fits = best.some(entry => !entry.of_root);
     // When none of them fits better than the others, all are equal.
     if (!best.length) [best, others] = [all, []];
-    const frame = frameOf(best, name, style, on);
-    const source = { name, fits, text: () => textOf(frame), sound: () => soundOf(frame) };
-    // Without a headword it is a message: the dictionary could not be read.
-    const isProblem = best.every(entry => !entry.headword);
-    if (!isProblem) shown.push(source);
-    const save = make('button', {
-      type: 'button', class: 'button button-quiet control', hidden: isProblem, onclick: () => on.save(source),
-    }, 'Save with this entry');
-    const section = make('section', { class: 'dictionary', 'aria-label': name },
-      make('header', {}, make('h2', { class: 'control' }, name), save), frame);
+
+    /** An entry with its button. Its frame comes with `open`. */
+    const part = (entry, ...title) => {
+      let frame;
+      const source = {
+        name,
+        section: () => element.closest('.dictionary'),
+        fits: entry.matches && !entry.of_root,
+        text: () => textOf(frame),
+        selected: () => (frame ? selectedIn([frame]) : ''),
+        sound: () => soundOf(frame),
+      };
+      const save = make('button', {
+        type: 'button', class: 'button save', 'aria-label': `Save to Anki: ${entry.headword}, ${name}`,
+        // Without a headword it is a message: the dictionary could not be read.
+        hidden: !entry.headword,
+        // The button must not take the selection away before it is read.
+        onmousedown: event => event.preventDefault(),
+        onclick: () => on.save(source),
+      }, 'Save to Anki');
+      const element = make('div', { class: 'entry' }, make('header', {}, ...title, save));
+      const open = () => {
+        frame = frameOf(entry, name, style, on);
+        element.append(frame);
+      };
+      return { element, open, source };
+    };
+
+    const parts = best.map((entry, at) => part(entry, ...(at ? [] : [make('h2', {}, name)])));
+    parts.forEach((one, at) => {
+      one.open();
+      if (best[at].headword) shown.push(one.source);
+    });
+    const section = make('section', { class: 'dictionary', 'aria-label': name }, ...parts.map(one => one.element));
     if (others.length) {
-      const more = make('details', {}, make('summary', { class: 'caption' }, 'Other meanings'));
-      more.addEventListener('toggle', () => more.append(frameOf(others, `${name}, other meanings`, style, on)), { once: true });
-      section.append(more);
+      const more = others.map(entry => part(entry));
+      const details = make('details', {}, make('summary', { class: 'caption' }, 'Other meanings'), ...more.map(one => one.element));
+      details.addEventListener('toggle', () => { for (const one of more) one.open(); }, { once: true });
+      section.append(details);
     }
     return section;
   });

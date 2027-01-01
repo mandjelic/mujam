@@ -41,10 +41,18 @@ To see what real dictionaries give for a word, with a data folder that has `morp
 
 - Nothing is remembered between lookups on the Rust side. The page sends the sentence, the place of the word and the chosen
   reading each time, so the page and the card always agree about the word.
-- The entries of a dictionary are foreign HTML. Each dictionary has a sandboxed frame, and its content policy forbids all
+- The entries of a dictionary are foreign HTML. Each entry has a sandboxed frame, and its content policy forbids all
   scripts. WebKitGTK passes no clicks on without `allow-scripts` in the sandbox, so the policy is what stops scripts: keep it.
 - A file of a dictionary has the address `mujam://res/ID/PATH`, and a sound `mujam://sound/ID/PATH`. `resources.rs` turns
   them into what the web view can load, which differs on Windows.
+- All colours of the window are in `theme.css`, each with a light and a dark value. `set_theme` of Tauri chooses between
+  them, or lets them follow the system. `colours.js` fits the colours of a dictionary to the dark theme.
+- WebKitGTK ends the process of the page at some clicks in Arabic text while accessibility is on, and the window stays
+  black. `web_process.rs` therefore turns accessibility off on Linux, and loads the page again when that process ends.
+- WebKitGTK ignores the height at which a font places its marks, and the dots of Noto Naskh Arabic are marks. Mujam Naskh is
+  that font with a copy of each mark for each height, made with `packaging/font/level-marks.py` and checked with
+  `check-marks.py`. Look at words with vowel marks in WebKitGTK before you change the font.
+- The history and the state of the side panel are in the `localStorage` of the web view.
 - Texts from outside go into the page with `textContent` or `make` of `backend.js`, never as HTML.
 - One window runs at a time. A second start hands its sentence over. mpv stops the programs it has started when it ends, so
   its profile uses `--detach`.

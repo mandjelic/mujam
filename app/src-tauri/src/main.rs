@@ -13,6 +13,8 @@ mod settings;
 mod state;
 mod video;
 mod view;
+#[cfg(target_os = "linux")]
+mod web_process;
 
 use std::process::ExitCode;
 
@@ -22,6 +24,8 @@ use arguments::Arguments;
 use state::State;
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    web_process::avoid_crash();
     let arguments = match Arguments::parse(std::env::args_os()) {
         Ok(arguments) => arguments,
         Err(message) => return arguments::say(&format!("{message}\n"), ExitCode::FAILURE),
@@ -70,6 +74,13 @@ fn run(sentence: Option<String>) -> Result<(), String> {
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .setup(|app| {
+            // `status` tells the reader about a file with an error.
+            let settings = app.state::<State>().settings().unwrap_or_default();
+            app.set_theme(settings.window.theme.fixed());
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                web_process::reload_after_crash(&window)?;
+            }
             commands::scan_at_start(app.handle().clone());
             Ok(())
         })
@@ -99,6 +110,7 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::download_database,
             commands::settings,
             commands::save_settings,
+            commands::set_theme,
             commands::set_include_root,
             commands::prepare_anki,
             commands::save_card,
