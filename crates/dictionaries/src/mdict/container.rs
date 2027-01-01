@@ -22,7 +22,7 @@ use encoding_rs::{Encoding, UTF_16LE, UTF_8};
 use flate2::read::ZlibDecoder;
 use ripemd::{Digest, Ripemd128};
 
-use crate::data::{cannot_read, read_range};
+use crate::data::{cannot_read, read_range, MAX_PIECE, MAX_UNPACKED};
 use crate::encoding::decode;
 use crate::reader::Place;
 
@@ -31,6 +31,10 @@ const MAX_BLOCK: usize = 1 << 28;
 
 /// The head of the keys is not longer than this, and neither is that of the records.
 const MAX_HEAD: usize = 44;
+
+/// How often the end of the list of key blocks is looked for in vain. By chance its sign stands about once in
+/// a thousand megabytes.
+const MAX_SIGNS: usize = 16;
 
 pub struct Container {
     path: PathBuf,
@@ -200,19 +204,18 @@ impl Container {
         let rest = size.len().saturating_sub(start).min(1 << 22);
         let bytes = read_range(&self.path, start, rest as usize)
             .map_err(|error| cannot_read(&self.path, &error))?;
-        let mut windows = bytes.windows(4).enumerate().skip(8);
+        let windows = bytes.windows(4).enumerate().skip(8);
+        let signs = windows.filter(|(_, window)| window[1..] == [0, 0, 0] && window[0] <= 2);
         // By chance the sign can stand inside the list. Then what is before it cannot be unpacked.
-        Ok(windows.find_map(|(at, window)| {
-            let is_block = window[1..] == [0, 0, 0] && window[0] <= 2;
-            let is_list = || {
-                let mut list = bytes[..at].to_vec();
-                if self.is_encrypted(2) {
-                    decrypt(&mut list);
-                }
-                unpacked(&list, MAX_BLOCK).is_ok()
-            };
-            (is_block && is_list()).then_some(at as u64)
-        }))
+        let mut ends = signs.take(MAX_SIGNS).map(|(at, _)| at);
+        let end = ends.find(|&at| {
+            let mut list = bytes[..at].to_vec();
+            if self.is_encrypted(2) {
+                decrypt(&mut list);
+            }
+            unpacked(&list, MAX_BLOCK).is_ok()
+        });
+        Ok(end.map(|at| at as u64))
     }
 
     fn key_blocks(&self, list: &[u8], mut at: u64) -> Option<Vec<Block>> {
@@ -240,7 +243,8 @@ impl Container {
             at = at.checked_add(packed as u64)?;
             start = start.checked_add(unpacked as u64)?;
         }
-        Some(blocks)
+        // All keys are in memory at the same time when the index is made.
+        (start <= MAX_UNPACKED).then_some(blocks)
     }
 
     fn read_records(&self, file: &mut Cursor) -> Result<Option<Vec<Block>>, String> {
@@ -264,8 +268,11 @@ impl Container {
                 start,
                 unpacked: unpacked as usize,
             });
-            at += packed;
-            start += unpacked;
+            let next = (at.checked_add(packed), u64::checked_add(start, unpacked));
+            let (Some(next_at), Some(next_start)) = next else {
+                return Ok(None);
+            };
+            (at, start) = (next_at, next_start);
         }
         Ok(Some(blocks))
     }
@@ -317,6 +324,9 @@ impl Container {
     }
 
     pub fn record(&self, place: Place) -> Result<Vec<u8>, String> {
+        if u64::from(place.length) > MAX_PIECE {
+            return Err(cannot_unpack(&self.path, "an article is too long"));
+        }
         let end = place.start + u64::from(place.length);
         let first = self
             .records
@@ -359,7 +369,7 @@ fn unpacked(block: &[u8], length: usize) -> Result<Vec<u8>, String> {
     match kind {
         [0, 0, 0, 0] => Ok(packed.to_vec()),
         [1, 0, 0, 0] => {
-            lzokay_native::decompress_all(packed, Some(length)).map_err(|error| error.to_string())
+            lzokay_native::decompress_all_bounded(packed, length).map_err(|error| error.to_string())
         }
         [2, 0, 0, 0] => {
             let mut content = Vec::new();

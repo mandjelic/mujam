@@ -341,7 +341,7 @@ pub fn dictionaries(state: App) -> Listing {
     }
 }
 
-// These two wait for a scan that is running.
+// These two write a file, and can wait for the end of a scan.
 #[tauri::command]
 pub async fn set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
     waiting(move || app.state::<State>().library.set_enabled(&id, enabled)).await

@@ -2,6 +2,7 @@
 
 //! The formats of dictionaries, and how to recognize them.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -25,7 +26,7 @@ impl Format {
     /// The format of a dictionary with this path. `None` for other files, and for those that belong to a
     /// dictionary but do not name it.
     pub fn of(path: &Path) -> Option<Format> {
-        let name = path.file_name()?.to_str()?.to_lowercase();
+        let name = path.file_name()?.to_string_lossy().to_lowercase();
         let unpacked = name.strip_suffix(".dz");
         let (stem, ending) = unpacked.unwrap_or(&name).rsplit_once('.')?;
         let is_packed = unpacked.is_some();
@@ -55,12 +56,12 @@ impl Format {
         }
         // `book.ifo`, `book.idx`, `book.dict.dz`; `book.mdx`, `book.mdd`, `book.1.mdd`.
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        let start = format!("{stem}.");
+        let start = format!("{stem}.").to_lowercase();
         let files = path.parent().map(fs::read_dir).into_iter().flatten();
         let files = files.flatten().flatten().map(|file| file.path());
         let belongs = |file: &PathBuf| {
-            let name = file.file_name().unwrap_or_default().to_string_lossy();
-            name.starts_with(&start) && file.is_file()
+            let name = file.file_name().and_then(OsStr::to_str);
+            name.is_some_and(|name| name.to_lowercase().starts_with(&start)) && file.is_file()
         };
         let mut files: Vec<PathBuf> = files.filter(belongs).collect();
         files.sort();

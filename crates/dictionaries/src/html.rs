@@ -16,10 +16,12 @@ use dom_query::{Document, NodeRef};
 
 use crate::reader::{decoded, encoded};
 
-/// Elements that are no text. They would run something, load something or change the whole page.
-const REMOVED: [&str; 13] = [
-    "applet", "base", "button", "embed", "form", "frame", "frameset", "iframe", "input", "meta",
-    "noscript", "object", "script",
+/// Elements that are no text. They would run something, load something or change the whole page. What is in
+/// a `template` is no part of the document, so it would not be cleaned, and `animate` and `set` give a link
+/// in a drawing another address later.
+const REMOVED: [&str; 16] = [
+    "animate", "applet", "base", "button", "embed", "form", "frame", "frameset", "iframe", "input",
+    "meta", "noscript", "object", "script", "set", "template",
 ];
 
 /// The attributes that name a file.
@@ -44,21 +46,24 @@ pub fn clean(html: &str, id: &str) -> Document {
         }
         if name == "style" {
             let css = node.text();
-            if css.contains("url(") {
-                node.set_text(css_addresses(&css, id));
+            let new = css_addresses(&css, id);
+            if *new != *css {
+                node.set_text(new);
             }
-            continue;
         }
         for attribute in node.attrs() {
             let key: &str = attribute.name.local.as_ref();
             let value: &str = &attribute.value;
-            let new = if key.starts_with("on") || key == "srcset" || key == "srcdoc" {
+            let new = if key.starts_with("on") || ["ping", "srcdoc", "srcset"].contains(&key) {
                 None
-            } else if key == "href" && name != "link" {
+            } else if key == "href" && ["a", "area"].contains(&name) {
                 link_address(value, id)
+            } else if key == "href" && value.starts_with('#') {
+                // A part of the same drawing.
+                continue;
             } else if key == "href" || SOURCES.contains(&key) {
                 file_address(value, id)
-            } else if key == "style" && value.contains("url(") {
+            } else if key == "style" {
                 Some(css_addresses(value, id))
             } else {
                 continue;
@@ -157,11 +162,25 @@ fn file_address(address: &str, id: &str) -> Option<String> {
 pub fn css_addresses(css: &str, id: &str) -> String {
     let mut new = String::new();
     let mut rest = css;
-    while let Some((before, behind)) = rest.split_once("url(") {
-        let (address, after) = behind.split_once(')').unwrap_or((behind, ""));
-        let address = address.trim().trim_matches(['"', '\'']);
+    let next = |css: &str| {
+        let mut windows = css.as_bytes().windows(4);
+        windows.position(|start| start.eq_ignore_ascii_case(b"url("))
+    };
+    while let Some(at) = next(rest) {
+        let behind = rest[at + 4..].trim_start();
+        let (address, after) = match behind.chars().next() {
+            // A bracket between quotation marks belongs to the address.
+            Some(quote @ ('"' | '\'')) => {
+                let (address, after) = behind[1..].split_once(quote).unwrap_or((&behind[1..], ""));
+                (
+                    address,
+                    after.split_once(')').map_or("", |(_, after)| after),
+                )
+            }
+            _ => behind.split_once(')').unwrap_or((behind, "")),
+        };
         let address = file_address(address, id).unwrap_or_default();
-        new.push_str(before);
+        new.push_str(&rest[..at]);
         // Every sign that could end the string is encoded, or it is a `data:` address with none.
         new.push_str(&format!("url(\"{}\")", address.replace('"', "%22")));
         rest = after;
@@ -229,6 +248,39 @@ mod tests {
                     <svg onload=\"x()\"><script>y()</script><a xlink:href=\"javascript:x()\">c</a></svg>";
         let found = cleaned(html);
         assert_eq!(found, "<p class=\"a\">text</p><svg><a>c</a></svg>");
+        let html = "a<template shadowrootmode=\"open\"><script>x()</script></template>\
+                    <style onload=\"x()\">b{}</style>\
+                    <svg><a><set attributeName=\"href\" to=\"javascript:x()\"></set>c</a></svg>";
+        let found = cleaned(html);
+        assert_eq!(found, "a<style>b{}</style><svg><a>c</a></svg>");
+    }
+
+    #[test]
+    fn a_drawing_keeps_its_pictures_and_parts() {
+        assert_eq!(
+            cleaned("<svg><image xlink:href=\"p.png\"/><use href=\"#a\"/></svg>"),
+            "<svg><image xlink:href=\"mujam://res/id/p.png\"></image><use href=\"#a\"></use></svg>"
+        );
+    }
+
+    #[test]
+    fn every_address_in_a_stylesheet_is_found() {
+        for (css, expected) in [
+            ("a{b:url(c.png)}", "a{b:url(\"mujam://res/id/c.png\")}"),
+            (
+                "a{b:URL( \"c (1).png\" ) d}",
+                "a{b:url(\"mujam://res/id/c%20%281%29.png\") d}",
+            ),
+            (
+                "url('data:x,f(1)') url(d)",
+                "url(\"data:x,f(1)\") url(\"mujam://res/id/d\")",
+            ),
+            ("url(https://example.org/a)", "url(\"\")"),
+            ("url('a", "url(\"mujam://res/id/a\")"),
+            ("كتاب url(", "كتاب url(\"\")"),
+        ] {
+            assert_eq!(css_addresses(css, "id"), expected, "{css}");
+        }
     }
 
     #[test]

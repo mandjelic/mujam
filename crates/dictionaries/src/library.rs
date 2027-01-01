@@ -13,6 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,13 +25,14 @@ use arabic::headwords::Headwords;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::data::cannot_read;
 use crate::format::Format;
 use crate::index::{self, Index, Paths, Source};
 use crate::reader::Reader;
 
 /// How many dictionaries are read at the same time by a scan.
 const WORKERS: usize = 4;
-/// Folders inside folders are searched this deep. A link that leads upwards would never end.
+/// Folders inside folders are searched this deep.
 const DEPTH: usize = 12;
 
 /// A dictionary for the list in the settings.
@@ -94,24 +96,45 @@ pub(crate) struct Dictionary {
     path: PathBuf,
     /// The name of the index files.
     files: String,
-    reader: OnceLock<Result<Box<dyn Reader>, String>>,
+    reader: OnceLock<Box<dyn Reader>>,
 }
 
 impl Dictionary {
-    /// The dictionary itself. It is opened when something of it is read for the first time.
+    /// The dictionary itself. It is opened when something of it is read for the first time. An error is not
+    /// kept: a disk can be plugged in again.
     pub fn reader(&self) -> Result<&dyn Reader, String> {
-        let open = || {
-            if Source::all(self.format, &self.path) != self.index.about.sources {
-                let name = &self.index.about.name;
-                return Err(format!(
-                    "{name} has changed or is missing. Scan the folders again."
-                ));
+        let about = &self.index.about;
+        let opened = self.reader.get();
+        // With changed files the index would lead to the wrong articles.
+        let is_same = match opened {
+            Some(_) => {
+                let mut sources = about.sources.iter();
+                sources.all(|source| source.is_unchanged(&self.path))
             }
-            self.format.open(&self.path)
+            None => Source::all(self.format, &self.path) == about.sources,
         };
-        match self.reader.get_or_init(open) {
-            Ok(reader) => Ok(reader.as_ref()),
-            Err(error) => Err(error.clone()),
+        if !is_same {
+            return Err(format!(
+                "{} has changed or is missing. Scan the folders again.",
+                about.name
+            ));
+        }
+        if let Some(reader) = opened {
+            return Ok(reader.as_ref());
+        }
+        let reader = self.format.open(&self.path)?;
+        Ok(self.reader.get_or_init(|| reader).as_ref())
+    }
+
+    /// The same dictionary, to be opened again. Pictures and sounds can have come to lie beside it.
+    fn closed(&self) -> Dictionary {
+        Dictionary {
+            id: self.id.clone(),
+            format: self.format,
+            index: Arc::clone(&self.index),
+            path: self.path.clone(),
+            files: self.files.clone(),
+            reader: OnceLock::new(),
         }
     }
 }
@@ -271,16 +294,17 @@ impl Library {
         let _lock = lock(&self.changing);
         let mut settings = self.state().settings.clone();
         change(&mut settings);
-        self.replace(settings)
+        self.replace(settings, &self.state())
     }
 
-    /// Saves the settings and works with them from now on. To be called with the lock.
-    fn replace(&self, settings: Settings) -> Result<(), String> {
+    /// Saves the settings and works with them from now on. What is already open in the old state is taken
+    /// from there. To be called with the lock.
+    fn replace(&self, settings: Settings, old: &State) -> Result<(), String> {
         let text = serde_json::to_vec_pretty(&settings)
             .map_err(|error| format!("cannot save the list of dictionaries: {error}"))?;
         replace_file(&self.settings_file, &text)
             .map_err(|error| format!("cannot write {}: {error}", self.settings_file.display()))?;
-        let state = Arc::new(State::new(settings, &self.folder, &self.state()));
+        let state = Arc::new(State::new(settings, &self.folder, old));
         *self.state.write().unwrap_or_else(PoisonError::into_inner) = state;
         Ok(())
     }
@@ -289,13 +313,19 @@ impl Library {
     /// dictionary that is new or has changed. This takes a few seconds for each large dictionary that has
     /// no index yet, and next to nothing for the others. Lookups go on with the old list meanwhile.
     ///
-    /// A dictionary that cannot be read is in the list with its error. When a whole folder is missing, as
-    /// on a disk that is not plugged in, its dictionaries keep their place and their index.
+    /// A dictionary that cannot be read is in the list with its error. When a folder is missing, empty or
+    /// cannot be read, as on a disk that is not plugged in, its dictionaries keep their place and their index.
     pub fn scan(
         &self,
         folders: &[PathBuf],
         progress: &(dyn Fn(Progress) + Sync),
     ) -> Result<(), String> {
+        if let Some(folder) = folders.iter().find(|folder| folder.to_str().is_none()) {
+            return Err(format!(
+                "the name of the folder {} has a character that cannot be read. Rename it.",
+                folder.display()
+            ));
+        }
         let _lock = lock(&self.scanning);
         let mut settings = Settings {
             folders: folders.to_vec(),
@@ -328,7 +358,11 @@ impl Library {
             &mut settings.dictionaries,
             &self.state().settings.dictionaries,
         );
-        self.replace(settings)?;
+        let mut old = State::clone(&self.state());
+        for dictionary in old.opened.values_mut().flatten() {
+            *dictionary = Arc::new(dictionary.closed());
+        }
+        self.replace(settings, &old)?;
         self.delete_old_files();
         Ok(())
     }
@@ -376,50 +410,168 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The dictionaries in the folders.
+/// The dictionaries in the folders, and those of the old list that cannot be reached now.
 fn find(folders: &[PathBuf], old: &[Record]) -> Vec<Record> {
-    let mut found: Vec<Record> = Vec::new();
+    /// A dictionary with its path inside the folder that the user chose.
+    struct Found {
+        path: PathBuf,
+        inside: String,
+        format: Format,
+    }
+    let mut found: Vec<Found> = Vec::new();
+    let mut unreachable: Vec<(PathBuf, String)> = Vec::new();
     let mut seen = HashSet::new();
     for folder in folders {
-        if !folder.is_dir() {
-            let lost = old.iter().filter(|record| record.path.starts_with(folder));
-            found.extend(lost.cloned().map(|record| Record {
-                error: Some(format!("the folder {} is missing", folder.display())),
-                ..record
-            }));
-            continue;
-        }
-        let mut paths = Vec::new();
-        dictionaries_in(folder, DEPTH, &mut paths);
-        paths.sort();
-        for (path, format) in paths {
+        let mut search = Search::new(folder);
+        search.folder(folder, DEPTH);
+        search.found.sort();
+        unreachable.append(&mut search.unreachable);
+        for (path, format) in search.found {
             // One folder can lie inside another, and `book.dsl` beside the packed `book.dsl.dz`.
-            let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            let real = real(&path);
             let is_packed = real.extension().is_some_and(|ending| ending == "dz");
-            if !seen.insert(if is_packed {
+            if seen.insert(if is_packed {
                 real.with_extension("")
             } else {
                 real
             }) {
-                continue;
+                let inside = path.strip_prefix(folder).unwrap_or(&path);
+                let inside: Vec<_> = inside.iter().map(|part| part.to_string_lossy()).collect();
+                let inside = inside.join("/");
+                found.push(Found {
+                    path,
+                    inside,
+                    format,
+                });
             }
-            let inside = path.strip_prefix(folder).unwrap_or(&path);
-            let inside: Vec<_> = inside.iter().map(|part| part.to_string_lossy()).collect();
-            let mut id = hash(&inside.join("/"));
-            if found.iter().any(|record| record.id == id) {
-                id = hash(&path.to_string_lossy());
-            }
-            found.push(Record {
-                enabled: true,
-                id,
-                path,
-                format,
-                index: String::new(),
-                error: None,
-            });
         }
     }
-    found
+    let lost = old.iter().filter_map(|record| {
+        let mut errors = unreachable.iter();
+        let (_, error) = errors.find(|(path, _)| record.path.starts_with(path))?;
+        let is_found = found.iter().any(|found| found.path == record.path);
+        (!is_found).then(|| Record {
+            error: Some(error.clone()),
+            ..record.clone()
+        })
+    });
+    let mut records: Vec<Record> = lost.collect();
+    // A dictionary that is where it was keeps its id. Another one can have the same path inside its folder.
+    let known = |path: &Path| old.iter().find(|record| record.path == path);
+    let mut ids: HashSet<String> = records.iter().map(|record| record.id.clone()).collect();
+    ids.extend(
+        found
+            .iter()
+            .filter_map(|found| Some(known(&found.path)?.id.clone())),
+    );
+    for Found {
+        path,
+        inside,
+        format,
+    } in found
+    {
+        let id = match known(&path) {
+            Some(record) => record.id.clone(),
+            None => {
+                let id = hash(&inside);
+                if ids.insert(id.clone()) {
+                    id
+                } else {
+                    hash(&path.to_string_lossy())
+                }
+            }
+        };
+        let error = path.to_str().is_none().then(|| {
+            let path = path.display();
+            format!("the name {path} has a character that cannot be read. Rename it.")
+        });
+        records.push(Record {
+            enabled: true,
+            id,
+            // The list is saved as text.
+            path: PathBuf::from(path.to_string_lossy().into_owned()),
+            format,
+            index: String::new(),
+            error,
+        });
+    }
+    records
+}
+
+fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The search of a folder that the user chose.
+struct Search {
+    /// Its real path.
+    root: PathBuf,
+    /// The real paths of the folders that were searched. Links can lead to one of them again.
+    seen: HashSet<PathBuf>,
+    found: Vec<(PathBuf, Format)>,
+    /// What could not be read, and why. This may be so only now: a disk is not plugged in.
+    unreachable: Vec<(PathBuf, String)>,
+}
+
+impl Search {
+    fn new(folder: &Path) -> Search {
+        Search {
+            root: real(folder),
+            seen: HashSet::new(),
+            found: Vec::new(),
+            unreachable: Vec::new(),
+        }
+    }
+
+    fn folder(&mut self, folder: &Path, depth: usize) {
+        let is_root = depth == DEPTH;
+        let cannot_read = |path: &Path, error: &io::Error| {
+            let error = if is_root && error.kind() == io::ErrorKind::NotFound {
+                format!("the folder {} is missing", path.display())
+            } else {
+                cannot_read(path, error)
+            };
+            (path.to_path_buf(), error)
+        };
+        let files = fs::read_dir(folder).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+        let mut files: Vec<PathBuf> = match files {
+            Ok(files) => files.iter().map(fs::DirEntry::path).collect(),
+            Err(error) => {
+                self.unreachable.push(cannot_read(folder, &error));
+                return;
+            }
+        };
+        if files.is_empty() && is_root {
+            // The place of a disk that is not plugged in looks so.
+            let error = format!("the folder {} is empty", folder.display());
+            self.unreachable.push((folder.to_path_buf(), error));
+        }
+        files.sort();
+        for path in files {
+            match fs::metadata(&path) {
+                Ok(file) if file.is_dir() => {
+                    let real = real(&path);
+                    // A link upwards would lead to the whole disk, and the dictionaries in the bin are
+                    // deleted ones.
+                    let is_wanted = !self.root.starts_with(&real) && !is_bin(&path);
+                    if depth > 0 && is_wanted && self.seen.insert(real) {
+                        self.folder(&path, depth - 1);
+                    }
+                }
+                Ok(_) => {
+                    let format = Format::of(&path);
+                    self.found.extend(format.map(|format| (path, format)));
+                }
+                Err(error) => self.unreachable.push(cannot_read(&path, &error)),
+            }
+        }
+    }
+}
+
+/// Whether a folder is where the system keeps deleted files.
+fn is_bin(folder: &Path) -> bool {
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    name.starts_with(".Trash") || name.eq_ignore_ascii_case("$RECYCLE.BIN")
 }
 
 /// Takes over what the user has chosen for the dictionaries that were known before. They come first, in
@@ -430,17 +582,4 @@ fn keep_choices(found: &mut [Record], old: &[Record]) {
         record.enabled = place(record).is_none_or(|at| old[at].enabled);
     }
     found.sort_by_key(|record| place(record).unwrap_or(usize::MAX));
-}
-
-fn dictionaries_in(folder: &Path, depth: usize, found: &mut Vec<(PathBuf, Format)>) {
-    for file in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let path = file.path();
-        if path.is_dir() {
-            if depth > 0 {
-                dictionaries_in(&path, depth - 1, found);
-            }
-        } else if let Some(format) = Format::of(&path) {
-            found.push((path, format));
-        }
-    }
 }

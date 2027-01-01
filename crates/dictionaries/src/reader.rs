@@ -76,11 +76,29 @@ pub fn parts(name: &str) -> Option<Vec<&str>> {
 /// Another file of the same dictionary: `book.syn` for `book.ifo`. The first ending that exists counts.
 pub fn sibling(path: &Path, endings: &[&str]) -> Option<PathBuf> {
     let name = path.file_stem()?.to_str()?;
-    let paths = endings
-        .iter()
-        .map(|ending| path.with_file_name(format!("{name}{ending}")));
-    let mut paths = paths.filter(|path| path.is_file());
-    paths.next()
+    let names = endings.iter().map(|ending| format!("{name}{ending}"));
+    beside(path, &names.collect::<Vec<_>>())
+}
+
+/// The first of these files that lies beside the dictionary. `BOOK.MDX` from Windows can have a `Book.mdd`.
+pub fn beside(path: &Path, names: &[String]) -> Option<PathBuf> {
+    let mut paths = names.iter().map(|name| path.with_file_name(name));
+    if let Some(found) = paths.find(|path| path.is_file()) {
+        return Some(found);
+    }
+    let files = fs::read_dir(path.parent()?).ok()?.flatten();
+    let files = files.filter_map(|file| {
+        let name = file.file_name().to_str()?.to_lowercase();
+        Some((name, file.path()))
+    });
+    let files: Vec<(String, PathBuf)> = files.collect();
+    let mut found = names.iter().filter_map(|name| {
+        let name = name.to_lowercase();
+        files.iter().find(|(other, _)| *other == name)
+    });
+    found
+        .find(|(_, path)| path.is_file())
+        .map(|(_, path)| path.clone())
 }
 
 const IN_ADDRESS: &AsciiSet = &NON_ALPHANUMERIC
@@ -111,6 +129,18 @@ mod tests {
         for name in ["", "/", "../a", "a/../../b", "C:\\a", "a\\..\\..", "a\0"] {
             assert_eq!(parts(name), None, "{name}");
         }
+    }
+
+    #[test]
+    fn capitals_do_not_count_in_the_names_of_a_dictionary() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        fs::write(path("Book.IDX.gz"), "").unwrap();
+        fs::write(path("Book.MDD"), "").unwrap();
+        let has = |endings: &[&str]| sibling(&path("BOOK.ifo"), endings).is_some();
+        assert!(has(&[".idx", ".idx.gz"]));
+        assert!(has(&[".mdd"]));
+        assert!(!has(&[".syn"]));
     }
 
     #[test]
