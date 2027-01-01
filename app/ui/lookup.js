@@ -2,7 +2,7 @@
 
 import { ask, find, make, sentence as asSentence, show } from './backend.js';
 import { selectedText, showEntries } from './entries.js';
-import { markPast, openPastWith, remember } from './history.js';
+import { listFound, markPast, openPastWith, remember } from './panel.js';
 import { closeSuggestions, suggestFor } from './suggestions.js';
 
 /**
@@ -201,6 +201,11 @@ function drawWord(word, hasEntries) {
   ] : []));
 }
 
+function setSources(list) {
+  sources = list;
+  listFound(Array.from(new Map(list.map(source => [source.section(), source.name]))));
+}
+
 /** Draws the view. `isNew` puts its word into the history, and `isSame` stays where the reader is on the page. */
 async function draw({ isNew = false, isSame = false } = {}) {
   const mine = ++turn;
@@ -208,13 +213,12 @@ async function draw({ isNew = false, isSame = false } = {}) {
   allowMoving();
   if (!isSame) find('pages').scrollTop = 0;
   isDrawn = false;
-  find('save').disabled = true;
   if (!isSaving) find('saved').replaceChildren();
   show('problem', '');
   if (!hasWord()) {
     find('word').hidden = true;
     find('entries').replaceChildren();
-    sources = [];
+    setSources([]);
     markPast('');
     return;
   }
@@ -239,37 +243,36 @@ async function draw({ isNew = false, isSame = false } = {}) {
     }
     // A phrase or a word of another language makes no card of its own.
     canSave = Boolean(found.word);
-    sources = showEntries(find('entries'), found.entries, { names, style: list.style }, {
-      lookUp, save, key: shortcuts, problem: error => show('problem', asSentence(error)),
-    });
-    if (!canSave) for (const button of find('entries').querySelectorAll('header button')) button.hidden = true;
-    find('save-plain').hidden = !canSave || !sources.length;
+    setSources(showEntries(find('entries'), found.entries, { names, style: list.style }, {
+      lookUp, save: source => save(source, source.selected()), key: shortcuts, problem: error => show('problem', asSentence(error)),
+    }));
+    if (!canSave) for (const button of find('entries').querySelectorAll('.save')) button.hidden = true;
+    find('save-plain').hidden = !canSave;
     isDrawn = true;
     allowSaving();
   } catch (error) {
     if (mine !== turn) return;
     find('word').hidden = true;
     find('entries').replaceChildren();
-    sources = [];
+    setSources([]);
     show('problem', asSentence(error));
   }
 }
 
-/** The dictionary for a card when the reader names none. One about the word goes before one about its root. */
+/** The entry for a card when the reader names none. One about the word goes before one about its root. */
 const favourite = () => sources.find(source => source.fits) || sources[0];
 
 function allowSaving() {
-  const buttons = [find('save'), find('save-plain'), ...find('entries').querySelectorAll('header button')];
+  const buttons = [find('save-plain'), ...find('entries').querySelectorAll('.save')];
   for (const one of buttons) one.disabled = isSaving || !isDrawn || !canSave;
 }
 
-/** Saves a card with the selected text, else with the text of the given dictionary. */
-async function save(source) {
+/** Saves a card with the selected text, else with the text of the given entry. */
+async function save(source, selected = '') {
   if (isSaving || !isDrawn || !canSave) return;
   const status = find('saved');
   const word = shownWord;
   const saved = view;
-  const selected = source === null ? '' : selectedText();
   const definition = selected || source?.text() || '';
   const card = { target: target(), definition, sound: source?.sound() || null };
   isSaving = true;
@@ -318,9 +321,6 @@ field.addEventListener('keydown', event => {
   }
 });
 suggestFor(field, openSentence);
-// The button must not take the selection away before `save` has read it.
-find('save').addEventListener('mousedown', event => event.preventDefault());
-find('save').addEventListener('click', () => save(favourite()));
 find('save-plain').addEventListener('click', () => save(null));
 find('back').addEventListener('click', back);
 find('forward').addEventListener('click', forward);
@@ -329,7 +329,7 @@ function shortcuts(event) {
   const withControl = event.ctrlKey && !event.altKey && !event.shiftKey;
   if (withControl && event.code === 'KeyS' && !find('look-up').hidden) {
     event.preventDefault();
-    save(favourite());
+    save(favourite(), selectedText());
   } else if (withControl && event.code === 'KeyL') {
     event.preventDefault();
     field.focus();

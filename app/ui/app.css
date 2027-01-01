@@ -20,7 +20,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .tool { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; background: none; white-space: nowrap; cursor: pointer; }
 .tool svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .tool:hover { background: var(--hover); }
-.tool:is([aria-current], [aria-pressed="true"]) { background: var(--selected); }
+.tool:is([aria-current], [aria-expanded="true"]) { background: var(--selected); }
 .tool:disabled { background: none; opacity: .4; cursor: default; }
 .toolbar .gap { flex: 1; }
 .toolbar .line { width: 1px; height: 18px; margin: 0 4px; background: var(--rule); }
@@ -34,22 +34,26 @@ h2 { font-size: 15px; font-weight: 600; }
 .suggestions li:hover { background: var(--hover); }
 .suggestions li[aria-selected="true"] { background: var(--selected); }
 
-/* The pages, and the history beside them */
+/* The pages, and the side panel */
 .body { flex: 1; display: flex; min-height: 0; }
-.pages { flex: 1; min-width: 0; overflow-y: auto; }
-.page { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 32px; }
+.pages { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow-y: auto; }
+.page { flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 32px; }
 .page section, .page form { display: flex; flex-direction: column; gap: 10px; }
 .page > :is(section, form) + :is(section, form) { border-top: 1px solid var(--rule); padding-top: 16px; margin-top: 8px; }
 #look-up > section { border: 0; padding: 0; margin: 0; }
 #dictionaries, #settings { max-width: 760px; }
-.history { flex: none; display: flex; flex-direction: column; width: clamp(130px, 24%, 220px); border-left: 1px solid var(--rule); background: var(--chrome); }
-.history header { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px 2px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
-.history h2 { font-size: 13px; }
-.history ul { flex: 1; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.history li button { display: block; width: 100%; padding: 1px 10px; border: 0; background: none; font: 17px/1.7 var(--font-arabic), var(--font); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.history li button:hover { background: var(--hover); }
-.history li button[aria-current] { background: var(--selected); }
-.history > p { padding: 8px 10px; }
+.side { flex: none; display: flex; flex-direction: column; width: clamp(130px, 24%, 220px); border-left: 1px solid var(--rule); background: var(--chrome); }
+.side section { display: flex; flex-direction: column; min-height: 0; }
+.side .history { flex: 1; }
+#found { flex: none; max-height: 50%; border-bottom: 1px solid var(--rule); }
+.side header { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 2px 2px 2px 10px; border-bottom: 1px solid var(--rule); }
+.side h2 { font-size: 13px; }
+.side ul { margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.side li button { display: block; width: 100%; padding: 3px 10px; border: 0; background: none; font-size: 13px; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.side .words button { padding: 1px 10px; font: 17px/1.7 var(--font-arabic), var(--font); }
+.side li button:hover { background: var(--hover); }
+.side li button[aria-current] { background: var(--selected); }
+.side p { padding: 8px 10px; }
 
 /* Buttons and fields */
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 2px 12px; border: 1px solid var(--field-border); background: var(--chrome); cursor: pointer; }
@@ -94,9 +98,14 @@ details > :is(.fields, .note) { margin-top: 8px; }
 /* The entries */
 #entries { display: flex; flex-direction: column; gap: 12px; }
 .page .dictionary { gap: 0; }
-.dictionary > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-muted); }
-.dictionary h2 { font-size: 13px; overflow-wrap: anywhere; }
-.dictionary header .button { flex: none; }
+.entry > header { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--ink-muted); }
+.entry h2 { flex: 1; font-size: 13px; overflow-wrap: anywhere; }
+/* What has become of a card. It stays in view, because the button can be far down. */
+.saved { position: sticky; bottom: 0; padding: 4px 14px; border-top: 1px solid var(--rule); background: var(--chrome); font-size: 13px; }
+.saved:empty { display: none; }
+/* After a jump from the side panel */
+.chosen h2 { color: var(--accent); }
+.save { flex: none; min-height: 24px; padding: 0 8px; color: var(--ink); }
 .dictionary iframe { display: block; width: 100%; height: 0; border: 0; }
 .dictionary summary { padding: 4px 0; color: var(--ink-muted); }
 
