@@ -47,6 +47,10 @@ To see what real dictionaries give for a word, with a data folder that has `morp
   them into what the web view can load, which differs on Windows.
 - All colours of the window are in `theme.css`, each with a light and a dark value. `set_theme` of Tauri chooses between
   them, or lets them follow the system. `colours.js` fits the colours of a dictionary to the dark theme.
+- WebKitGTK ends the process of the page at some clicks in Arabic text while accessibility is on, and the window stays
+  black. `web_process.rs` therefore turns accessibility off on Linux, and loads the page again when that process ends.
+- WebKitGTK ignores the height at which a font places its marks. Mujam Naskh is Scheherazade New without these heights, made
+  with `packaging/font/level-marks.py`. Look at words with vowel marks in WebKitGTK before you change the font.
 - The history and the state of the side panel are in the `localStorage` of the web view.
 - Texts from outside go into the page with `textContent` or `make` of `backend.js`, never as HTML.
 - One window runs at a time. A second start hands its sentence over. mpv stops the programs it has started when it ends, so
