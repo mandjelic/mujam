@@ -1,0 +1,145 @@
+name: Packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  # A pull request gets packages when it is given the label "packages". They take too long for every push.
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+env:
+  # The tool that makes the packages. Its version goes with that of `tauri` in Cargo.lock.
+  TAURI_CLI: '@tauri-apps/cli@2.13.1'
+
+jobs:
+  linux:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'packages'
+    # The oldest system that has the window library. What is built here runs on every newer one.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the window library
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good xdg-utils xvfb xauth imagemagick dbus-x11
+      - run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - name: Build
+        working-directory: app/src-tauri
+        run: npx --yes "$TAURI_CLI" build --ci --bundles deb,rpm,appimage -- --locked
+      - name: Collect the packages
+        run: bash packaging/collect.sh
+      - name: Install one and start it
+        run: |
+          sudo apt-get install -qy ./dist/*.deb
+          bash packaging/try.sh mujam window-deb.png
+          chmod +x dist/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 bash packaging/try.sh "$(echo "$PWD"/dist/*.AppImage)" window-appimage.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-linux
+          path: window-*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux
+          path: dist/*
+          if-no-files-found: error
+
+  arch:
+    needs: linux
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-linux
+          path: dist
+      - name: Make the package, install it and start it
+        run: |
+          pacman -Syu --noconfirm --needed gst-plugins-base gst-plugins-good gtk3 webkit2gtk-4.1 \
+            dbus imagemagick xorg-server-xvfb xorg-xauth
+          cp dist/*.deb packaging/arch/
+          chown -R nobody packaging/arch
+          (cd packaging/arch && runuser -u nobody -- makepkg)
+          pacman -U --noconfirm packaging/arch/*.pkg.tar.zst
+          bash packaging/try.sh mujam window-arch.png
+          rm -r dist
+          mkdir dist
+          cp packaging/arch/*.pkg.tar.zst dist/
+          cd dist
+          for package in *; do sha256sum "$package" > "$package.sha256"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-arch
+          path: window-*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-arch
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'packages'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --no-self-update; rustup default stable
+      - name: Build
+        working-directory: app/src-tauri
+        shell: bash
+        run: npx --yes "$TAURI_CLI" build --ci --bundles nsis -- --locked
+      - name: Collect the packages
+        shell: bash
+        run: bash packaging/collect.sh
+      - name: Install it and start it
+        shell: pwsh
+        run: ./packaging/try.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-windows
+          path: window-*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: [linux, arch, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The tag has to name the version
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          grep -qx "pkgver=${GITHUB_REF_NAME#v}" packaging/arch/PKGBUILD
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Prepare a release for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --generate-notes --title "Mujam ${GITHUB_REF_NAME#v}"

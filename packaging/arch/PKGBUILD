@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Makes an Arch Linux package out of the .deb, which has to lie beside this file:
+# cp dist/*.deb packaging/arch/ && cd packaging/arch && makepkg -si
+
+pkgname=mujam
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Arabic dictionary for whole sentences'
+arch=(x86_64)
+url='https://github.com/mandjelic/mujam'
+license=(AGPL-3.0-only GPL-3.0-or-later OFL-1.1)
+depends=(gst-plugins-base gst-plugins-good gtk3 hicolor-icon-theme webkit2gtk-4.1)
+optdepends=('anki: save cards'
+            'mpv: look up subtitles')
+options=(!debug !strip)
+source=("Mujam_${pkgver}_amd64.deb")
+sha256sums=(SKIP)
+
+package() {
+    bsdtar -xf data.tar.* -C "$pkgdir"
+}
