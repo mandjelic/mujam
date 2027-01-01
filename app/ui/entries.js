@@ -1,6 +1,6 @@
 // The entries of the dictionaries. Each entry has a frame of its own, so its styles reach nothing else.
 
-import { make } from './backend.js';
+import { find, make } from './backend.js';
 import { fitToDark } from './colours.js';
 
 /** The content policy of a frame. The page has one as well, and both apply. No script of a dictionary runs. */
@@ -33,6 +33,31 @@ const styled = page => Promise.all(Array.from(page.querySelectorAll('link[rel~="
     link.addEventListener('error', done, { once: true });
   })));
 
+/** A double click selects a word, and this looks it up. */
+function lookUpSelected(page, on) {
+  const text = page.getSelection().toString().trim();
+  if (text) on.lookUp(text);
+}
+
+/**
+ * Some MDX files repeat the headword in a line of its own before the article. The line above the frame has it already, so
+ * it is hidden here (entry.css), like the heading that StarDict and DSL entries get from this program. A card gets it all
+ * the same. Anything more than the headword stays in view.
+ */
+function hideHeadword(article, headword) {
+  const isHeadword = text => text.trim().normalize() === headword.normalize();
+  const heading = article.querySelector(':scope > h3.headword:first-child');
+  if (heading && !isHeadword(heading.textContent)) heading.classList.add('says-more');
+  const text = article.firstChild;
+  if (text?.nodeType !== Node.TEXT_NODE) return;
+  const end = text.data.indexOf('\n') + 1;
+  if (!end || !isHeadword(text.data.slice(0, end))) return;
+  text.splitText(end);
+  const line = make('span', { class: 'headword-again' });
+  text.before(line);
+  line.append(text);
+}
+
 /**
  * Shows an entry in a frame.
  * `on.lookUp(text)` is called for a link or a double click, `on.problem(error)` when a sound fails, and
@@ -47,6 +72,7 @@ function frameOf(entry, title, style, on) {
 <style>${style}</style><link rel="stylesheet" href="entry.css"></head><body><article>${entry.html}</article></body></html>`;
   frame.addEventListener('load', () => {
     const inside = frame.contentDocument;
+    hideHeadword(inside.querySelector('article'), entry.headword);
     if (isDark) styled(inside).then(() => fitToDark(inside.body));
     const fit = () => { frame.style.height = `${Math.ceil(inside.body.getBoundingClientRect().height)}px`; };
     new ResizeObserver(fit).observe(inside.body);
@@ -69,10 +95,7 @@ function frameOf(entry, title, style, on) {
     };
     inside.addEventListener('click', follow);
     inside.addEventListener('auxclick', follow);
-    inside.addEventListener('dblclick', () => {
-      const text = inside.getSelection().toString().trim();
-      if (text) on.lookUp(text);
-    });
+    inside.addEventListener('dblclick', () => lookUpSelected(inside, on));
     inside.addEventListener('keydown', on.key);
   }, { once: true });
   return frame;
@@ -91,8 +114,17 @@ function soundOf(frame) {
 const selectedIn = frames =>
   frames.map(frame => frame.contentWindow?.getSelection().toString().trim()).find(Boolean) || '';
 
+/** What the reader has selected of one of these headwords, which stand above the frames. */
+function selectedOf(words) {
+  const selection = getSelection();
+  const isIn = word => word.contains(selection.anchorNode) && word.contains(selection.focusNode);
+  return words.some(isIn) ? selection.toString().trim() : '';
+}
+
+const all = selector => Array.from(document.querySelectorAll(selector));
+
 /** What the reader has selected in any entry. */
-export const selectedText = () => selectedIn(Array.from(document.querySelectorAll('#entries iframe')));
+export const selectedText = () => selectedIn(all('#entries iframe')) || selectedOf(all('#entries .entry-word'));
 
 /**
  * Makes the sections of all dictionaries. `names` leads from an id to a name, and `style` is for the
@@ -120,18 +152,20 @@ export function showEntries(parent, entries, { names, style }, on) {
         section: () => element.closest('.dictionary'),
         fits: entry.matches && !entry.of_root,
         text: () => textOf(frame),
-        selected: () => (frame ? selectedIn([frame]) : ''),
+        selected: () => (frame ? selectedIn([frame]) : '') || selectedOf([word]),
         sound: () => soundOf(frame),
       };
       const save = make('button', {
-        type: 'button', class: 'button save', 'aria-label': `Save to Anki: ${entry.headword}, ${name}`,
+        type: 'button', class: 'button button-small save', title: 'Save to Anki', 'aria-label': `Save to Anki: ${entry.headword}, ${name}`,
         // Without a headword it is a message: the dictionary could not be read.
         hidden: !entry.headword,
         // The button must not take the selection away before it is read.
         onmousedown: event => event.preventDefault(),
         onclick: () => on.save(source),
-      }, 'Save to Anki');
-      const element = make('div', { class: 'entry' }, make('header', {}, ...title, save));
+      }, find('save-icon').content.cloneNode(true));
+      // The frame hides the same word above the text (entry.css), so that the text begins at once.
+      const word = make('bdi', { class: 'entry-word', ondblclick: () => lookUpSelected(document, on) }, entry.headword);
+      const element = make('div', { class: 'entry' }, make('header', {}, ...title, word, save));
       const open = () => {
         frame = frameOf(entry, name, style, on);
         element.append(frame);

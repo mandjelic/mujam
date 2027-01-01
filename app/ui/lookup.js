@@ -171,14 +171,27 @@ openPastWith(openPast);
 function drawSentence() {
   find('panel').hidden = !view.sentence;
   if (!view.sentence) return;
-  find('sentence').replaceChildren(...view.sentence.pieces.map((piece, place) => piece.is_word
-    ? make('button', {
-      type: 'button',
-      class: piece.has_entry ? 'has-entry' : null,
-      'aria-pressed': String(view.place === place),
-      onclick: () => go({ place }),
-    }, piece.text)
-    : piece.text));
+  const button = (piece, place) => make('button', {
+    type: 'button',
+    class: piece.has_entry ? 'has-entry' : null,
+    'aria-pressed': String(view.place === place),
+    onclick: () => go({ place }),
+  }, piece.text);
+  // A line can break at each side of a button, so a comma could begin the next line. Signs stay with their word.
+  const line = [];
+  let signs = '';
+  for (const [place, piece] of view.sentence.pieces.entries()) {
+    if (piece.is_word) {
+      line.push(make('span', { class: 'unbroken' }, signs, button(piece, place)));
+      signs = '';
+      continue;
+    }
+    const [, behind, between, before] = /^([^\s\p{L}\p{N}]*)(.*?)([^\s\p{L}\p{N}]*)$/su.exec(signs + piece.text);
+    if (line.length) line.at(-1).append(behind);
+    if (between) line.push(make('span', {}, line.length ? '' : behind, between));
+    signs = between ? before : line.length ? '' : behind;
+  }
+  find('sentence').replaceChildren(...line, signs);
 }
 
 function drawWord(word, hasEntries) {
@@ -200,10 +213,8 @@ function drawWord(word, hasEntries) {
   find('word-line').replaceChildren(...line);
 
   // The dictionaries give the meaning. The short one stands in for them.
-  const meaning = reading?.gloss && `Short meaning: ${reading.gloss}`;
-  find('word-note').textContent = hasEntries ? '' : [
-    'No entry found', meaning,
-  ].filter(Boolean).join('. ');
+  const meaning = reading?.gloss && make('span', {}, `Short meaning: ${reading.gloss}`);
+  find('word-note').replaceChildren(...(hasEntries ? [] : [make('strong', {}, 'No entry found'), ' ', meaning || '']));
 
   const others = (word?.readings || []).filter(other => other !== reading);
   find('readings').replaceChildren(...(others.length ? [
@@ -227,6 +238,9 @@ async function draw({ isNew = false, isSame = false } = {}) {
   drawSentence();
   allowMoving();
   if (!isSame) find('pages').scrollTop = 0;
+  const entries = find('entries');
+  // New frames have no height until they are loaded. Without this the page would be too short for the place of the reader.
+  entries.style.minHeight = isSame ? `${entries.offsetHeight}px` : '';
   isDrawn = false;
   // Without a button it only says how to begin.
   if (find('start-button').hidden) find('start').hidden = true;
@@ -236,6 +250,7 @@ async function draw({ isNew = false, isSame = false } = {}) {
   show('problem', '');
   if (!hasWord()) {
     find('word').hidden = true;
+    find('word-note').textContent = '';
     find('entries').replaceChildren();
     setSources([]);
     markPast(view.input);
@@ -252,6 +267,8 @@ async function draw({ isNew = false, isSame = false } = {}) {
     if (ofRoot?.entries.length) found.entries = ofRoot.entries;
     const names = new Map(list.dictionaries.map(one => [one.id, one.name]));
     drawWord(found.word, found.entries.length > 0);
+    // A phrase or a word of another language has no form, root or readings. It is only a heading over the entries.
+    find('word').classList.toggle('is-text', !found.word);
     find('word').hidden = false;
     // The entries of a root belong to a word that is in the history already.
     if (isNew && !view.root && (found.word || found.entries.length)) {
@@ -268,9 +285,15 @@ async function draw({ isNew = false, isSame = false } = {}) {
     find('save-plain').hidden = !canSave;
     isDrawn = true;
     allowSaving();
+    if (!isSame) return;
+    const loaded = Array.from(entries.querySelectorAll('iframe'), frame =>
+      new Promise(done => frame.addEventListener('load', done, { once: true })));
+    Promise.all(loaded).then(() => { if (mine === turn) entries.style.minHeight = ''; });
   } catch (error) {
     if (mine !== turn) return;
+    entries.style.minHeight = '';
     find('word').hidden = true;
+    find('word-note').textContent = '';
     find('entries').replaceChildren();
     setSources([]);
     show('problem', asSentence(error));
@@ -340,9 +363,9 @@ field.addEventListener('keydown', event => {
   }
 });
 suggestFor(field, openSentence);
-// The sentence stays at the top while the reader scrolls, and a jump must not end under it.
+// The sentence stays at the top while the reader scrolls. The word stops under it, and so does a jump.
 new ResizeObserver(() => {
-  find('pages').style.scrollPaddingTop = `${find('panel').offsetHeight}px`;
+  find('pages').style.setProperty('--sentence', `${find('panel').offsetHeight}px`);
 }).observe(find('panel'));
 find('save-plain').addEventListener('click', () => save(null));
 find('back').addEventListener('click', back);

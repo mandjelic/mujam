@@ -477,7 +477,7 @@ pub fn starter_sets(state: App) -> Vec<StarterSet> {
         StarterSet {
             set,
             size: set.size(),
-            is_there: folder.is_dir() && folders.contains(&folder),
+            is_there: folders.contains(&folder) && starter::is_there(&state.data_dir, set),
         }
     });
     sets.collect()

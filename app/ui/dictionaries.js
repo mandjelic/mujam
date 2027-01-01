@@ -27,7 +27,9 @@ async function drawList() {
     const order = dictionaries.map(one => one.id);
     order.splice(to, 0, ...order.splice(from, 1));
     await change('set_order', { ids: order });
-    find('dictionary-list').children[to]?.querySelector(to < from ? '.up' : '.down')?.focus();
+    // At an end of the list only the other arrow can be pressed.
+    const row = find('dictionary-list').children[to];
+    (row?.querySelector(to < from ? '.up:enabled' : '.down:enabled') || row?.querySelector(':is(.up, .down):enabled'))?.focus();
   };
   find('dictionary-list').replaceChildren(...dictionaries.map((one, at) => {
     const detail = one.error
@@ -43,8 +45,8 @@ async function drawList() {
       onchange: event => change('set_enabled', { id: one.id, enabled: event.target.checked }),
     });
     box.checked = one.enabled;
-    return make('li', {}, box, make('label', { class: 'name', for: box.id }, one.name, detail),
-      arrow('↑', 'Move up', at - 1), arrow('↓', 'Move down', at + 1));
+    return make('li', {}, arrow('↑', 'Move up', at - 1), arrow('↓', 'Move down', at + 1), box,
+      make('label', { class: 'name', for: box.id }, one.name, detail));
   }));
   find('folder-title').hidden = !folders.length;
   find('folder-list').replaceChildren(...folders.map(path => make('li', {},

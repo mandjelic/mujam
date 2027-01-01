@@ -8,7 +8,7 @@ pkgrel=1
 pkgdesc='Arabic dictionary for whole sentences'
 arch=(x86_64)
 url='https://github.com/mandjelic/mujam'
-license=(AGPL-3.0-only GPL-3.0-or-later OFL-1.1)
+license=(AGPL-3.0-only GPL-3.0-or-later ISC MIT OFL-1.1)
 depends=(curl gst-plugins-base gst-plugins-good gtk3 hicolor-icon-theme webkit2gtk-4.1)
 optdepends=('anki: save cards'
             'mpv: look up subtitles')

@@ -10,10 +10,15 @@ cargo test --locked -p arabic                    # one crate
 cargo test --locked -p arabic --lib marks::      # unit tests of one module
 cargo clippy --locked --all-targets && cargo fmt --check
 cargo run -p mujam -- "ذهب الطلاب إلى المكتبة"   # the window, with a sentence
+tailwindcss -i app/styles/app.css -o app/ui/app.css   # the styles, after a change in app/styles
 ```
 
 On Linux the window needs `libwebkit2gtk-4.1-dev` to build. `MUJAM_DATA_DIR` and `MUJAM_CONFIG_DIR` start it with other
 folders than the user's own. The page is part of the program, so build again after a change in `app/ui`.
+
+The styles need the program of Tailwind CSS 4.3.5, `tailwindcss-linux-x64` from
+https://github.com/tailwindlabs/tailwindcss/releases/tag/v4.3.5, and no Node. Commit `app/ui/app.css` too, and never change
+it by hand. Nothing else needs Tailwind: `cargo` uses the finished file.
 
 Tests with real words need the morphology database in `~/.local/share/mujam` or in the folder `MUJAM_TEST_DATA`:
 `src/morphology.db` and `morph.idx`. `cargo run --release -p database --example install -- FOLDER` downloads and makes them.
@@ -38,7 +43,8 @@ To see what real dictionaries give for a word, with a data folder that has `morp
 - `crates/anki`: makes a note out of a card and sends it to AnkiConnect, and creates the note type and the deck.
 - `crates/mpv`: installs the mpv add-on mpvacious with a profile that sends subtitles to this program, and undoes that.
 - `app/src-tauri`: the program `mujam`. `commands.rs` has all that the page can ask for, `state.rs` what stays open, and
-  `view.rs` what the page is told about a word. `app/ui` is the page: plain HTML, CSS and JavaScript without a build step.
+  `view.rs` what the page is told about a word. `app/ui` is the page: plain HTML and JavaScript without a build step, and the
+  styles that Tailwind makes from `app/styles/app.css`.
 
 ### The window
 

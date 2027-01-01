@@ -153,7 +153,7 @@ mod frame {
             .find_map(|mark| name.strip_suffix(mark))
     }
 
-    /// Flat and with straight edges, as the page is.
+    /// Flat, as the toolbar under it is. Its buttons are as round as those of the toolbar.
     pub fn looks(theme: tauri::Theme) -> Option<String> {
         let [chrome, ink, muted, hover] =
             ["chrome", "ink", "ink-muted", "hover"].map(|name| colour(name, theme));
@@ -168,7 +168,7 @@ mod frame {
             window.{CLASS} headerbar:backdrop {{ color: {muted}; }}
             window.{CLASS} headerbar button {{
                 min-width: 28px; min-height: 28px; margin: 0; padding: 0;
-                border: 0; border-radius: 0; box-shadow: none; background: none; color: inherit;
+                border: 0; border-radius: 5px; box-shadow: none; background: none; color: inherit;
             }}
             window.{CLASS} headerbar button:hover {{ background: {hover}; }}"
         ))
