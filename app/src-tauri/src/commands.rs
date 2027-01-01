@@ -457,3 +457,47 @@ pub async fn download_database(app: AppHandle) -> Result<(), String> {
     })
     .await
 }
+
+#[derive(Serialize)]
+pub struct StarterSet {
+    #[serde(flatten)]
+    set: &'static starter::Set,
+    /// How much there is to download.
+    size: u64,
+    /// Whether its dictionaries are in the list.
+    is_there: bool,
+}
+
+/// The free dictionaries that can be downloaded.
+#[tauri::command(async)]
+pub fn starter_sets(state: App) -> Vec<StarterSet> {
+    let folders = state.library.folders();
+    let sets = starter::SETS.iter().map(|set| {
+        let folder = starter::folder(&state.data_dir, set);
+        StarterSet {
+            set,
+            size: set.size(),
+            is_there: folder.is_dir() && folders.contains(&folder),
+        }
+    });
+    sets.collect()
+}
+
+/// Downloads one of them and adds it to the list.
+#[tauri::command]
+pub async fn download_starter_set(app: AppHandle, id: String) -> Result<String, String> {
+    waiting(move || {
+        let set = starter::find(&id).ok_or("there is no such set of dictionaries")?;
+        let data = &app.state::<State>().data_dir;
+        starter::install(data, set, &|progress| {
+            let _ = app.emit("starter-progress", progress);
+        })?;
+        let folder = starter::folder(data, set);
+        read_folders(&app, |folders| {
+            if !folders.contains(&folder) {
+                folders.push(folder);
+            }
+        })
+    })
+    .await
+}

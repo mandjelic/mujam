@@ -1,0 +1,22 @@
+[package]
+name = "starter"
+description = "Downloads free dictionaries for readers who have none yet"
+license = "AGPL-3.0-only"
+version.workspace = true
+edition.workspace = true
+# The reader for 7z files needs a newer compiler than the other crates.
+rust-version = "1.93"
+repository.workspace = true
+publish = false
+
+[dependencies]
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+serde.workspace = true
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["util"] }
+sha2.workspace = true
+tar = { version = "0.4", default-features = false }
+tempfile.workspace = true
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true
