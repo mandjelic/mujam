@@ -290,14 +290,15 @@ async function save(source, selected = '') {
   status.replaceChildren('Saving…');
   let answer;
   try {
-    const note = await ask('save_card', { card });
+    const { note, is_sound_missing } = await ask('save_card', { card });
     const what = selected ? 'the selected text' : source ? source.name : 'no definition';
     const open = make('button', {
       type: 'button',
       class: 'button button-quiet',
       onclick: () => ask('show_card', { note }).catch(error => status.replaceChildren(asSentence(error))),
     }, 'Show in Anki');
-    answer = [`Saved with ${what}.`, ' ', open];
+    const sound = is_sound_missing ? ' The recording could not be added.' : '';
+    answer = [`Saved with ${what}.${sound}`, ' ', open];
   } catch (error) {
     answer = [make('span', { class: 'problem' }, asSentence(error))];
   }

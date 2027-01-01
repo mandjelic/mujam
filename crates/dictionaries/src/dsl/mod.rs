@@ -31,6 +31,12 @@ const START: usize = 1 << 16;
 /// A line that is longer is no headword. In a broken file it can be as long as the file.
 const MAX_LETTERS: usize = 1000;
 
+/// A card with more headwords is used without the rest. They are in memory at the same time.
+const MAX_HEADWORDS: usize = 10_000;
+
+/// The card of an abbreviation is not longer than this in bytes.
+const MAX_ABBREVIATION: usize = 1 << 16;
+
 /// How many forms a headword with optional parts can have. Every part doubles their number.
 const MAX_FORMS: usize = 64;
 
@@ -163,6 +169,9 @@ fn read_abbreviations(file: &Path) -> Result<HashMap<String, String>, String> {
     let bytes = dictionary.data.all()?;
     let mut abbreviations = HashMap::new();
     for card in cards(&bytes, dictionary.start, dictionary.encoding) {
+        if card.end - card.start > MAX_ABBREVIATION {
+            continue;
+        }
         let text = decode(&bytes[card.start..card.end], dictionary.encoding);
         let meaning: String = markup::plain(&text).chars().take(MAX_MEANING).collect();
         // Some editions have forgotten to fill them in.
@@ -170,10 +179,10 @@ fn read_abbreviations(file: &Path) -> Result<HashMap<String, String>, String> {
             continue;
         }
         for headword in card.headwords.iter().flat_map(|head| forms(head, "")) {
+            if abbreviations.len() == MAX_ABBREVIATIONS {
+                return Ok(abbreviations);
+            }
             abbreviations.insert(headword, meaning.clone());
-        }
-        if abbreviations.len() >= MAX_ABBREVIATIONS {
-            break;
         }
     }
     Ok(abbreviations)
@@ -198,6 +207,11 @@ fn cards<'a>(
     let mut comments = Comments::default();
     std::iter::from_fn(move || {
         let mut headwords = Vec::new();
+        let mut add = |headword: &str| {
+            if headwords.len() < MAX_HEADWORDS {
+                headwords.push(headword.to_string());
+            }
+        };
         let mut start = None;
         let mut has_body = false;
         while let Some(line) = lines.peek() {
@@ -212,13 +226,13 @@ fn cards<'a>(
                     break;
                 }
                 start.get_or_insert(line.start);
-                headwords.push(text);
+                add(&text);
             } else if !is_blank && start.is_some() {
                 has_body = true;
                 // An entry inside this one, with a headword of its own.
                 if let Some(headword) = text.trim_start().strip_prefix('@') {
                     if !headword.trim().is_empty() {
-                        headwords.push(headword.trim().to_string());
+                        add(headword.trim());
                     }
                 }
             }
@@ -286,6 +300,10 @@ fn letters(text: &str) -> Vec<Letter> {
 /// The strings under which a headword is found. `main` is the first headword of the card, for which `~`
 /// stands in the others.
 fn forms(headword: &str, main: &str) -> Vec<String> {
+    // No letter has more than four bytes, and each can have a `\` in front of it.
+    if headword.len() > 8 * MAX_LETTERS {
+        return Vec::new();
+    }
     let mut found = Vec::new();
     let mut depth = 0;
     for letter in letters(headword) {
@@ -398,5 +416,30 @@ mod tests {
         assert_eq!(headwords, ["one", "three"]);
         let mut comments = Comments::default();
         assert_eq!(comments.removed("a\\{{{b}}c"), "a\\{c");
+    }
+
+    #[test]
+    fn a_card_has_a_largest_number_of_headwords() {
+        for text in ["a\n", "\t@ b\n"] {
+            let text = format!("a\n{}", text.repeat(3 * MAX_HEADWORDS));
+            assert_eq!(cards_of(&text)[0].0.len(), MAX_HEADWORDS);
+        }
+        assert_eq!(forms(&"a".repeat(1 << 20), "").len(), 0);
+    }
+
+    #[test]
+    fn abbreviations_have_a_largest_number() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a_abrv.dsl");
+        let mut text = "\u{FEFF}#NAME \"a\"\n".to_string();
+        for card in 0..10 {
+            for head in 0..MAX_ABBREVIATIONS / 8 {
+                text.push_str(&format!("{card}.{head}\n"));
+            }
+            text.push_str("\tmeaning\n");
+        }
+        std::fs::write(&file, text).unwrap();
+        let found = read_abbreviations(&file).unwrap();
+        assert!(found.len() <= MAX_ABBREVIATIONS, "{}", found.len());
     }
 }

@@ -15,6 +15,13 @@ const LEFT_TO_RIGHT_MARK: char = '\u{200E}';
 /// one in which a Latin word stands, such as `(DNA)`.
 const ARABIC_FOR_ONE_LATIN: usize = 10;
 
+/// What makes `[` the start of a command for Anki: it plays a sound, reads the text aloud, or gives it to
+/// LaTeX.
+const COMMANDS: [&str; 7] = ["sound:", "anki:", "/anki:", "latex]", "/latex]", "$", "/$"];
+
+/// A recording may not be larger than this. Anki takes very long for a large one (`http.rs`).
+const MAX_RECORDING: usize = 1024 * 1024;
+
 /// A pronunciation out of a dictionary.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recording {
@@ -42,17 +49,17 @@ impl Card {
     pub(crate) fn note(&self, settings: &Settings) -> Value {
         // A note type without a field for the gloss shows it in place of a missing definition.
         let definition = if self.definition.is_empty() && settings.gloss.is_empty() {
-            html_escape(&self.gloss)
+            field(&self.gloss)
         } else {
             self.definition.clone()
         };
         let fields: Map<String, Value> = [
-            (&settings.word, html_escape(&self.word)),
+            (&settings.word, field(&self.word)),
             (&settings.sentence, self.sentence.clone()),
-            (&settings.gloss, html_escape(&self.gloss)),
+            (&settings.gloss, field(&self.gloss)),
             (&settings.definition, definition),
-            (&settings.root, html_escape(&self.root)),
-            (&settings.info, html_escape(&self.info)),
+            (&settings.root, field(&self.root)),
+            (&settings.info, field(&self.info)),
         ]
         .into_iter()
         .filter(|(name, _)| !name.is_empty())
@@ -77,6 +84,29 @@ impl Card {
     }
 }
 
+/// A text as the HTML of a field.
+fn field(text: &str) -> String {
+    without_commands(&html_escape(text))
+}
+
+/// The same HTML without commands for Anki. A dictionary or a subtitle can have one, and nobody sees it in a
+/// long entry. Other brackets stay as they are, because mpvacious compares the sentence with the subtitle.
+fn without_commands(html: &str) -> String {
+    let mut new = String::new();
+    let mut rest = html;
+    while let Some((before, behind)) = rest.split_once('[') {
+        new.push_str(before);
+        let begins_with = |command: &&str| {
+            let start = behind.as_bytes().get(..command.len());
+            start.is_some_and(|start| start.eq_ignore_ascii_case(command.as_bytes()))
+        };
+        let is_command = COMMANDS.iter().any(begins_with);
+        new.push_str(if is_command { "&#91;" } else { "[" });
+        rest = behind;
+    }
+    new + rest
+}
+
 fn hex(digest: &[u8]) -> String {
     let mut text = String::new();
     for byte in digest {
@@ -86,6 +116,15 @@ fn hex(digest: &[u8]) -> String {
 }
 
 impl Recording {
+    /// `None` when Anki would not take it.
+    pub fn new(extension: &str, bytes: Vec<u8>) -> Option<Recording> {
+        let is_usable = !bytes.is_empty() && bytes.len() <= MAX_RECORDING;
+        is_usable.then(|| Recording {
+            extension: extension.to_string(),
+            bytes,
+        })
+    }
+
     /// The name comes from the contents. So the same recording is stored once, and two dictionaries that
     /// both have a `1.mp3` do not overwrite each other's.
     fn file_name(&self) -> String {
@@ -119,7 +158,7 @@ pub fn marked_sentence<'a>(pieces: impl IntoIterator<Item = &'a str>, clicked: u
         }
     }
     if has_context {
-        marked.split_whitespace().collect::<Vec<_>>().join(" ")
+        without_commands(&marked.split_whitespace().collect::<Vec<_>>().join(" "))
     } else {
         String::new()
     }
@@ -146,7 +185,7 @@ pub fn definition(text: &str) -> String {
         } else {
             String::new()
         };
-        mark + &html_escape(line)
+        mark + &field(line)
     });
     lines.collect::<Vec<_>>().join("<br>")
 }
@@ -193,6 +232,29 @@ mod tests {
     fn a_sentence_is_text_and_stays_on_one_line() {
         let marked = marked_sentence(["ذهب", "\n  ", "الطلاب", " <i>&"], 2);
         assert_eq!(marked, "ذهب <b>الطلاب</b> &lt;i&gt;&amp;");
+    }
+
+    #[test]
+    fn a_text_gives_anki_no_commands() {
+        let text =
+            "[sound:a.mp3] [LaTeX]x[/latex] [$]y[/$] [$$]z[/$$] [anki:tts lang=ar]a[/anki:tts]";
+        let escaped = text.replace('[', "&#91;");
+        assert_eq!(definition(text), escaped);
+        assert_eq!(marked_sentence([text, "كتاب"], 1), escaped + "<b>كتاب</b>");
+        assert_eq!(definition("[موسيقى] [1] ["), "[موسيقى] [1] [");
+        let card = Card {
+            word: "[sound:a]".into(),
+            ..Card::default()
+        };
+        let note = card.note(&Settings::default());
+        assert_eq!(note["fields"]["Word"], "&#91;sound:a]");
+    }
+
+    #[test]
+    fn a_recording_has_a_size() {
+        assert!(Recording::new("mp3", vec![0]).is_some());
+        assert!(Recording::new("mp3", Vec::new()).is_none());
+        assert!(Recording::new("mp3", vec![0; MAX_RECORDING + 1]).is_none());
     }
 
     #[test]

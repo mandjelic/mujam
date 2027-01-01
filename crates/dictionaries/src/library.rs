@@ -97,6 +97,8 @@ pub(crate) struct Dictionary {
     /// The name of the index files.
     files: String,
     reader: OnceLock<Box<dyn Reader>>,
+    /// Held while the dictionary is opened. Some are unpacked into memory then, and once is enough.
+    opening: Mutex<()>,
 }
 
 impl Dictionary {
@@ -104,6 +106,10 @@ impl Dictionary {
     /// kept: a disk can be plugged in again.
     pub fn reader(&self) -> Result<&dyn Reader, String> {
         let about = &self.index.about;
+        let opening = match self.reader.get() {
+            Some(_) => None,
+            None => Some(lock(&self.opening)),
+        };
         let opened = self.reader.get();
         // With changed files the index would lead to the wrong articles.
         let is_same = match opened {
@@ -123,7 +129,9 @@ impl Dictionary {
             return Ok(reader.as_ref());
         }
         let reader = self.format.open(&self.path)?;
-        Ok(self.reader.get_or_init(|| reader).as_ref())
+        let reader = self.reader.get_or_init(|| reader).as_ref();
+        drop(opening);
+        Ok(reader)
     }
 
     /// The same dictionary, to be opened again. Pictures and sounds can have come to lie beside it.
@@ -135,6 +143,7 @@ impl Dictionary {
             path: self.path.clone(),
             files: self.files.clone(),
             reader: OnceLock::new(),
+            opening: Mutex::new(()),
         }
     }
 }
@@ -174,6 +183,7 @@ impl State {
                         path: record.path.clone(),
                         files: record.index.clone(),
                         reader: OnceLock::new(),
+                        opening: Mutex::new(()),
                     })
                 }),
             };
@@ -333,12 +343,18 @@ impl Library {
         };
         let total = settings.dictionaries.len();
         let done = AtomicUsize::new(0);
+        // The ids of those whose index was made again.
+        let renewed = Mutex::new(HashSet::new());
         let records = Mutex::new(settings.dictionaries.iter_mut());
         let next = || lock(&records).next();
         let work = || {
             while let Some(record) = next() {
                 if record.error.is_none() {
-                    record.error = self.refresh(record).err();
+                    match self.refresh(record) {
+                        Ok(false) => {}
+                        Ok(true) => drop(lock(&renewed).insert(record.id.clone())),
+                        Err(error) => record.error = Some(error),
+                    }
                 }
                 let name = record.path.file_name().unwrap_or_default();
                 progress(Progress {
@@ -359,6 +375,8 @@ impl Library {
             &self.state().settings.dictionaries,
         );
         let mut old = State::clone(&self.state());
+        // A damaged index has the same name as the one that has taken its place.
+        old.opened.retain(|id, _| !lock(&renewed).contains(id));
         for dictionary in old.opened.values_mut().flatten() {
             *dictionary = Arc::new(dictionary.closed());
         }
@@ -367,22 +385,24 @@ impl Library {
         Ok(())
     }
 
-    /// Makes the index of a dictionary unless there is one that is still right.
-    fn refresh(&self, record: &mut Record) -> Result<(), String> {
+    /// Makes the index of a dictionary unless there is one that is still right. Returns whether it did.
+    fn refresh(&self, record: &mut Record) -> Result<bool, String> {
         let sources = Source::all(record.format, &record.path);
         record.index = format!("{}-{}", record.id, hash(&format!("{sources:?}")));
         let paths = Paths::new(&self.folder, &record.index);
-        if Index::open(&paths).is_ok() {
-            return Ok(());
+        let verify = || Index::open(&paths)?.verify();
+        if let Ok(Ok(())) = panic::catch_unwind(AssertUnwindSafe(verify)) {
+            return Ok(false);
         }
         // A file that is broken in an unexpected way must not stop the scan of the others.
         let build = || index::build(record.format.open(&record.path)?.as_ref(), sources, &paths);
         let built = panic::catch_unwind(AssertUnwindSafe(build));
-        built.unwrap_or_else(|_| Err(format!("{} is damaged", record.path.display())))
+        built.unwrap_or_else(|_| Err(format!("{} is damaged", record.path.display())))?;
+        Ok(true)
     }
 
-    /// Deletes the index files of dictionaries that are gone or have changed. What cannot be deleted
-    /// now is deleted after another scan.
+    /// Deletes the index files of dictionaries that are gone or have changed, and what is left of files that
+    /// were being written when the program ended. What cannot be deleted now is deleted after another scan.
     fn delete_old_files(&self) {
         let state = self.state();
         let records = state.settings.dictionaries.iter();
@@ -391,7 +411,8 @@ impl Library {
             let path = file.path();
             let ending = path.extension().unwrap_or_default();
             let name = path.file_stem().unwrap_or_default().to_string_lossy();
-            if (ending == "words" || ending == "articles") && !used.contains(&*name) {
+            let is_index = ending == "words" || ending == "articles";
+            if ending == "tmp" || (is_index && !used.contains(&*name)) {
                 let _ = fs::remove_file(&path);
             }
         }

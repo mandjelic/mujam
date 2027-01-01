@@ -265,14 +265,21 @@ pub struct CardRequest {
 
 fn recording(state: &State, address: &str) -> Option<anki::Recording> {
     let (id, file) = resources::place(resources::path_of(address)?)?;
-    let extension = file.rsplit_once('.')?.1.to_string();
-    let bytes = state.library.resource(&id, &file)?.0;
-    Some(anki::Recording { extension, bytes })
+    let extension = file.rsplit_once('.')?.1;
+    anki::Recording::new(extension, state.library.resource(&id, &file)?.0)
 }
 
-/// Saves the card and returns the id of its note.
+#[derive(Debug, Serialize)]
+pub struct Saved {
+    /// The id of the note.
+    note: u64,
+    /// The entry has a pronunciation, but the card does not: the file is missing, empty or too large.
+    is_sound_missing: bool,
+}
+
+/// Saves the card.
 #[tauri::command]
-pub async fn save_card(app: AppHandle, card: CardRequest) -> Result<u64, String> {
+pub async fn save_card(app: AppHandle, card: CardRequest) -> Result<Saved, String> {
     waiting(move || {
         let state = app.state::<State>();
         let settings = state.settings()?.anki;
@@ -288,7 +295,10 @@ pub async fn save_card(app: AppHandle, card: CardRequest) -> Result<u64, String>
         })?;
         let sound = card.sound.as_deref();
         made.recording = sound.and_then(|address| recording(&state, address));
-        anki::save(&settings, &made).map_err(|e| e.to_string())
+        Ok(Saved {
+            note: anki::save(&settings, &made).map_err(|e| e.to_string())?,
+            is_sound_missing: sound.is_some() && made.recording.is_none(),
+        })
     })
     .await
 }

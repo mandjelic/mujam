@@ -40,6 +40,9 @@ pub const DAMAGED: &str = "the index of a dictionary is damaged";
 /// The number of characters that a headword may have. What is longer is no word.
 const MAX_LENGTH: usize = 100;
 
+/// No more than so many spellings of a word are taken from one dictionary. Real ones have some twenty.
+const MAX_SPELLINGS: usize = 200;
+
 /// What the headwords of a dictionary are. Only words and root notations are stored.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Counts {
@@ -271,7 +274,7 @@ impl Index {
             map.as_fst().verify().map_err(|_| DAMAGED)?;
             let mut entries = map.stream();
             while let Some((_, start)) = entries.next() {
-                self.list_at(start).ok_or(DAMAGED)?;
+                self.list_at(start, usize::MAX).ok_or(DAMAGED)?;
             }
         }
         Ok(())
@@ -280,18 +283,18 @@ impl Index {
     /// The list of a key in one of the three maps. Empty when the map does not have the key.
     fn list(&self, map: &Map<Part>, key: &str) -> Vec<&str> {
         match list_start(map, key) {
-            Some(start) => self.list_at(start).expect(DAMAGED),
+            Some(start) => self.list_at(start, MAX_SPELLINGS).expect(DAMAGED),
             None => Vec::new(),
         }
     }
 
     /// The list that begins at this place, `None` when it is damaged. No list is empty. No memory is
     /// reserved for the number that it begins with: a wrong one can be so large that the program would
-    /// be aborted.
-    fn list_at(&self, start: u64) -> Option<Vec<&str>> {
+    /// be aborted. What is behind the first `limit` texts is left out.
+    fn list_at(&self, start: u64, limit: usize) -> Option<Vec<&str>> {
         let mut lists = Reader(self.lists.as_ref().get(start as usize..)?);
         let mut list = Vec::new();
-        for _ in 0..lists.number()? {
+        for _ in 0..lists.number()?.min(limit as u64) {
             list.push(lists.text()?);
         }
         (!list.is_empty()).then_some(list)

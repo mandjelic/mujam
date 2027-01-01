@@ -28,6 +28,7 @@ impl Home {
         fs::write(root.join("scripts/mpvacious/main.lua"), "existing").unwrap();
         let player = folder.path().join("mpv.exe");
         fs::write(&player, "").unwrap();
+        fs::write(folder.path().join("mujam"), "").unwrap();
         let options = Options {
             mpv: Some(player),
             config_dir: Some(root),
@@ -40,6 +41,14 @@ impl Home {
 
     fn file(&self, name: &str) -> PathBuf {
         self.folder.path().join("mpv/script-opts").join(name)
+    }
+
+    /// Puts the program into another folder.
+    fn move_program(&mut self, name: &str) {
+        let program = self.folder.path().join(name).join("mujam");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, "").unwrap();
+        self.options.program = program;
     }
 
     fn script(&self) -> PathBuf {
@@ -90,7 +99,7 @@ fn a_set_up_that_was_broken_off_can_be_repeated_and_undone() {
     home.set_up(false).unwrap();
     let files = ["mujam.conf", "subs2srs_profiles.conf"].map(|name| home.file(name));
     let before = files.each_ref().map(|file| fs::read(file).unwrap());
-    home.options.program = home.folder.path().join("moved/mujam");
+    home.move_program("moved");
     home.options.activate = true;
     let change_and_break_off = || {
         home.set_up(false).unwrap();
@@ -111,14 +120,14 @@ fn a_set_up_that_was_broken_off_can_be_repeated_and_undone() {
 fn a_new_set_up_renews_its_own_profile_but_not_an_edited_one() {
     let mut home = Home::new();
     home.set_up(false).unwrap();
-    home.options.program = home.folder.path().join("newer/mujam");
+    home.move_program("newer");
     home.set_up(false).unwrap();
     let profile = home.file("mujam.conf");
     let text = fs::read_to_string(&profile).unwrap();
     assert!(text.contains("newer"), "{text}");
 
     fs::write(&profile, "edited").unwrap();
-    home.options.program = home.folder.path().join("newest/mujam");
+    home.move_program("newest");
     home.set_up(false).unwrap();
     assert_eq!(fs::read_to_string(&profile).unwrap(), "edited");
 
@@ -138,6 +147,31 @@ fn an_unclear_list_or_a_missing_player_changes_nothing() {
     assert!(home.set_up(false).is_err());
     assert!(!list.exists() && !home.file("mujam.conf").exists());
     assert!(!home.options.record.exists());
+}
+
+/// On Linux the path of a running program has ` (deleted)` at its end after an update.
+#[test]
+fn a_program_that_is_gone_is_not_written_into_the_profile() {
+    let mut home = Home::new();
+    home.options.program = home.folder.path().join("mujam (deleted)");
+    assert!(home.set_up(false).is_err());
+    assert!(!home.file("mujam.conf").exists() && !home.options.record.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_list_stays_readable_for_others() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new();
+    let list = home.file("subs2srs_profiles.conf");
+    fs::write(&list, "profiles=Japanese\nactive=Japanese\n").unwrap();
+    fs::set_permissions(&list, fs::Permissions::from_mode(0o644)).unwrap();
+    home.set_up(false).unwrap();
+    assert!(fs::read_to_string(&list).unwrap().contains("mujam"));
+    assert_eq!(
+        fs::metadata(&list).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
 }
 
 #[cfg(unix)]

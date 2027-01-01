@@ -165,6 +165,8 @@ pub(crate) fn download(folder: &Path) -> Result<PathBuf, String> {
         "=https",
         "--max-time",
         "120",
+        "--max-filesize",
+        "10000000",
         "-o",
     ];
     run(command("curl")?.args(curl).arg(&archive).arg(url))?;

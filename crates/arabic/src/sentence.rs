@@ -16,31 +16,41 @@ pub const MAX_WORDS: usize = 400;
 #[derive(Debug)]
 pub struct Piece<'a> {
     pub token: Token<'a>,
-    /// `None` for what is no word, and for the words behind the limit.
+    /// `None` for what is no word, and for the text behind the limit.
     pub word: Option<Word<'a>>,
 }
 
 /// The pieces of a text, which make up the whole text again. The first words are analysed, `limit` at
-/// most.
+/// most. What stands behind them is one piece, because a window cannot show a book word by word.
 pub fn pieces<'a>(
     morph: &'a Morph,
     headwords: &Headwords,
     text: &'a str,
     limit: usize,
 ) -> Vec<Piece<'a>> {
-    let mut words = 0;
     let tokens = text::tokenize(text);
-    let pieces = tokens.iter().copied().enumerate().map(|(i, token)| {
+    let mut pieces = Vec::new();
+    let mut words = 0;
+    let mut rest = text;
+    for (i, &token) in tokens.iter().enumerate() {
         let is_word = token.kind == TokenKind::Word;
+        if is_word && words == limit {
+            let token = Token {
+                kind: TokenKind::Other,
+                text: rest,
+            };
+            pieces.push(Piece { token, word: None });
+            break;
+        }
         words += usize::from(is_word);
-        let is_analyzed = is_word && words <= limit;
-        let word = is_analyzed.then(|| {
+        rest = &rest[token.text.len()..];
+        let word = is_word.then(|| {
             let analyzed = analyze_in_text(morph, token.text, &tokens[i + 1..]);
             Word::from_analysis(analyzed, headwords)
         });
-        Piece { token, word }
-    });
-    pieces.collect()
+        pieces.push(Piece { token, word });
+    }
+    pieces
 }
 
 #[cfg(test)]
@@ -62,11 +72,14 @@ mod tests {
     }
 
     #[test]
-    fn the_words_behind_the_limit_are_there_but_not_analysed() {
+    fn the_words_behind_the_limit_are_one_piece() {
         let morph = Morph::compiled(&mini_db());
         let headwords = Headwords::default();
-        let pieces = pieces(&morph, &headwords, "كتاب كتاب كتاب", 2);
+        let text = "كتاب ".repeat(100_000);
+        let pieces = pieces(&morph, &headwords, &text, 2);
         let analysed: Vec<bool> = pieces.iter().map(|piece| piece.word.is_some()).collect();
         assert_eq!(analysed, [true, false, true, false, false]);
+        let all: String = pieces.iter().map(|piece| piece.token.text).collect();
+        assert_eq!(all, text);
     }
 }

@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use unicode_normalization::UnicodeNormalization;
 
 use crate::{http, Ask, Failure, Settings};
 
@@ -53,15 +54,18 @@ fn model(name: &str) -> Value {
     })
 }
 
+/// Whether a name is in the list. One that Anki takes for the same is an error, because Anki would store
+/// another name than the one in the settings, and that would never be found.
 fn exists(names: Value, name: &str) -> Result<bool, Failure> {
+    let same = |name: &str| name.nfc().collect::<String>().to_lowercase();
     let names: Vec<String> = serde_json::from_value(names)
         .map_err(|_| refused("AnkiConnect did not answer with a list of names"))?;
     if names.iter().any(|n| n == name) {
         return Ok(true);
     }
-    if let Some(other) = names.iter().find(|n| n.eq_ignore_ascii_case(name)) {
+    if let Some(other) = names.iter().find(|n| same(n) == same(name)) {
         return Err(refused(format!(
-            "Anki already has \"{other}\", which differs from \"{name}\" only in capital letters. Use that name in the settings"
+            "Anki already has \"{other}\", which differs from \"{name}\" only in capital letters or in how its letters are put together. Use that name in the settings"
         )));
     }
     Ok(false)
@@ -198,6 +202,17 @@ pub(crate) fn prepare_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_anki_takes_for_the_same_is_an_error() {
+        let names = || json!(["Ä", "أسماء"]);
+        assert_eq!(exists(names(), "Ä"), Ok(true));
+        assert_eq!(exists(names(), "B"), Ok(false));
+        // The second one has a hamza of its own behind the alif.
+        for near in ["ä", "\u{627}\u{654}سماء"] {
+            assert!(exists(names(), near).is_err(), "{near}");
+        }
+    }
 
     #[test]
     fn creates_only_what_is_missing_in_the_open_profile() {
