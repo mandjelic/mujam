@@ -12,14 +12,22 @@ cargo clippy --locked --all-targets && cargo fmt --check
 ```
 
 Tests with real words need the morphology database in `~/.local/share/mujam` or in the folder `MUJAM_TEST_DATA`:
-`src/morphology.db` and `morph.idx`, which `cargo run -p arabic --example compile` makes out of it. **Without them these
-tests print `skipped: no morphology data` and still pass.**
+`src/morphology.db` and `morph.idx`. `cargo run --release -p database --example install -- FOLDER` downloads and makes them.
+**Without them these tests print `skipped: no morphology data` and still pass.**
+
+To see what real dictionaries give for a word, with a data folder that has `morph.idx`:
+`cargo run --release -p dictionaries --example check -- DATA FOLDER WORD…`
 
 ## Crates
 
 - `crates/arabic`: the engine. `sentence::pieces` splits a text and analyses its words. `resolve::Word` has the readings of
   a word, their roots, and which of them a dictionary can answer. `headwords::Headwords` is what it knows about the
-  dictionaries: one index file for each, asked together.
+  dictionaries: one index file for each, asked together. `forms.rs` says under which headwords a reading can be found.
+- `crates/dictionaries`: the user's dictionaries. `library.rs` finds them in folders, makes an index for each and keeps the
+  user's settings; `lookup.rs` has the functions for the window. `stardict.rs`, `dsl/` and `mdict/` read the formats and give
+  HTML, `html.rs` makes it safe and rewrites its addresses, and `fit.rs` chooses the articles that are about the clicked
+  reading. The readers never write, and a broken dictionary must give an error, not a panic.
+- `crates/database`: downloads the Arabic morphology database and compiles it with the engine.
 
 ### Inside the engine
 

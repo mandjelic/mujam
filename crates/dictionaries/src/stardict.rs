@@ -195,10 +195,9 @@ fn part(kind: u8, content: &[u8]) -> String {
             format!("<div class=\"sd-{kind}{lines}\" dir=\"auto\">{content}</div>")
         }
         b'x' => format!("<div class=\"sd-x\" dir=\"auto\">{}</div>", xdxf(content)),
-        b'm' | b'l' => plain(content),
+        b'm' | b'l' | b'k' | b'w' | b'n' => plain(content),
         b't' | b'y' => format!("<div class=\"sd-t\">[{}]</div>", html_escape(content)),
         b'r' => content.lines().filter_map(resource).collect(),
-        b'k' | b'w' | b'n' => plain(content),
         _ => String::new(),
     }
 }

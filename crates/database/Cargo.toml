@@ -1,0 +1,23 @@
+[package]
+name = "database"
+description = "Downloads the Arabic morphology database and compiles it"
+license = "AGPL-3.0-only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+arabic.workspace = true
+serde.workspace = true
+sha2 = "0.11.0"
+ureq = { version = "3.6.1", default-features = false, features = ["platform-verifier", "rustls"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+arabic = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

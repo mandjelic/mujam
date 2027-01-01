@@ -224,8 +224,10 @@ fn table(mut extra: &[u8]) -> Option<(u64, Vec<u16>)> {
         let (part, behind) = rest.split_at_checked(length)?;
         if [*name_1, *name_2] == *b"RA" {
             let mut numbers = part
-                .chunks_exact(2)
-                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]));
+                .as_chunks()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair));
             let (version, unpacked, count) = (numbers.next()?, numbers.next()?, numbers.next()?);
             let sizes: Vec<u16> = numbers.take(usize::from(count)).collect();
             let is_known = version == 1 && unpacked > 0 && sizes.len() == usize::from(count);
