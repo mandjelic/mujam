@@ -1,0 +1,79 @@
+# form	acceptable lex|pos (first = preferred)	remark
+وفي	فِي_1|prep	
+وقد	قَدْ_1|part_verb ; قَدْ_2|part_verb	
+ولم	لَم_1|part_neg	
+وما	ما_1|pron_rel ; ما_2|part_neg ; ما_3|part_interrog	
+وهم	هُم_1|pron ; وَهْم_1|noun	and they / illusion
+وهي	هِيَ_1|pron	
+ولن	لَن_1|part_neg	
+وإن	إِنَّ_1|verb_pseudo ; إِنْ_1|conj_sub ; وَإِن_1|conj_sub	
+وكان	كان_1|verb	
+وكل	كُلّ_1|noun	
+ومع	مَع_1|prep	
+وعلى	عَلَى_1|prep	
+وعن	عَن_1|prep	
+وبعد	بَعْد_1|noun ; بَعْدُ_1|noun	
+وقال	قال-u_1|verb	
+بلا	بِلا_1|prep	
+لمن	مَن_1|pron_rel ; مَن_2|pron_interrog	
+فما	ما_1|pron_rel ; ما_2|part_neg ; ما_3|part_interrog	
+فلا	لا_1|part_neg	
+فلم	لَم_1|part_neg ; فِيلْم_1|noun	so not / film
+فقد	قَدْ_1|part_verb ; قَدْ_2|part_verb ; فَقَد-i_1|verb	for indeed / he lost
+فهم	فَهِم-a_1|verb ; فَهْم_1|noun	understand, not fa + hum
+فهو	هُوَ_1|pron	
+فإن	إِنَّ_1|verb_pseudo ; إِنْ_1|conj_sub	
+فكان	كان_1|verb	
+فقال	قال-u_1|verb	
+ولد	وَلَد_1|noun ; وَلَد-i_1|verb	
+وجد	وَجَد-i_1|verb	
+وصل	وَصَل-i_1|verb ; وَصْل_1|noun	
+وقف	وَقَف-i_1|verb ; وَقْف_1|noun ; وَقْف_2|noun	
+وقع	وَقَع-a_1|verb ; وَقَّع_1|verb	
+وضع	وَضَع_1|verb ; وَضْع_1|noun ; وَضْع_2|noun	
+وزن	وَزْن_1|noun ; وَزَن-i_1|verb	
+ورد	وَرَد-i_1|verb ; وَرْد_1|noun	
+وجه	وَجْه_1|noun ; وَجْه_2|noun ; وَجَّه_1|verb	
+ولي	وَلِيّ_1|noun ; لِ_1|prep ; وَلِي-i_1|verb	crown prince (wali) / and for me
+بيت	بَيْت_3|noun ; بَيْت_4|noun	
+بنت	بِنْت_1|noun	
+لهم	لِ_1|prep	
+بهم	بِ_1|prep	
+منا	مِن_1|prep	
+عنا	عَن_1|prep	
+معنا	مَع_1|prep	
+إلينا	إِلَى_1|prep	
+كتابه	كِتاب_1|noun	
+مكتبه	مَكْتَب_1|noun	
+قلبه	قَلْب_3|noun	
+ملك	مَلِك_2|noun ; مَلِك_1|noun_prop ; مَلَك-ia_1|verb ; مُلْك_1|noun	
+فكرته	فِكْرَة_1|noun	
+فرد	فَرْد_1|noun ; فَرْد_2|noun	
+فشل	فَشَل_1|noun ; فَشِل-a_1|verb	
+فتح	فَتَح-a_1|verb ; فَتْح_1|noun	
+فصل	فَصْل_2|noun ; فَصْل_1|noun ; فَصَل-i_1|verb	
+فقر	فَقْر_1|noun	
+فجر	فَجْر_1|noun ; فَجَّر_1|verb	
+فرق	فَرْق_1|noun ; فِرْقَة_1|noun ; فِرْقَة_2|noun	
+لعب	لَعِب-a_1|verb ; لَعْب_1|noun	
+لبس	لَبِس-a_1|verb ; لَبْس_1|noun ; لِبْس_1|noun	
+لقاء	لِقاء_1|noun ; لِقاءَ_1|prep	
+لجنة	لَجْنَة_1|noun	
+كتب	كَتَب-u_1|verb ; كِتاب_1|noun	
+كرم	كَرَم_1|noun ; كَرَّم_1|verb	
+كسر	كَسَر-i_1|verb ; كَسْر_1|noun	
+بحث	بَحْث_1|noun ; بَحْث_2|noun ; بَحَث-a_1|verb	
+بقي	بَقِي-a_1|verb	
+بلد	بَلَد_1|noun	
+بحر	بَحْر_1|noun	
+بطل	بَطَل_1|noun	
+بنك	بَنْك_1|noun	
+بشر	بَشَر_1|noun	
+والله	اللَّه_1|noun_prop	
+بالله	اللَّه_1|noun_prop	
+لكنها	لٰكِنَّ_1|conj	
+فهمت	فَهِم-a_1|verb	
+فهمنا	فَهِم-a_1|verb ; فَهْم_1|noun	
+يفهم	فَهِم-a_1|verb	
+لكنهم	لٰكِنَّ_1|conj	
+ولكنه	لٰكِنَّ_1|conj	

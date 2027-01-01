@@ -1,0 +1,26 @@
+/target
+/app/src-tauri/gen/
+
+# The downloaded morphology database and the compiled indexes: never part of this repository.
+*.db
+*.idx
+roots.tsv
+
+# Dictionaries.
+*.ifo
+*.dict
+*.dict.dz
+*.syn
+*.mdx
+*.mdd
+*.dsl
+*.dsl.dz
+
+# Personal settings, Anki collections and test output.
+/config.toml
+*.anki2
+*.anki21
+*.apkg
+*.colpkg
+/dist/
+__pycache__/

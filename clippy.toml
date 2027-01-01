@@ -1,0 +1,7 @@
+# After https://github.com/morganlinton/BeautifulRust (MIT). The lints are in Cargo.toml.
+
+# More than two `bool` parameters are easily mixed up in a call.
+max-fn-params-bools = 2
+
+allow-unwrap-in-tests = true
+allow-print-in-tests = true

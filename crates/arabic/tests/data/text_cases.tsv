@@ -1,0 +1,518 @@
+# Test cases for the text layer, checked by tests/text_cases.rs.
+# Four fields, separated by one TAB: function, input, expected output, note.
+# In input and expected output a backslash always starts an escape: \uXXXX or \UXXXXXXXX (hexadecimal code point).
+#   A literal backslash is written \u005C. Characters a reader cannot see or tell apart are written as escapes:
+#   invisible characters, controls, presentation forms, spaces other than U+0020, a space at an edge of the field.
+# An input that is not in Unicode normalization form C has all its combining marks written as escapes, so that
+#   a tool which normalizes the file cannot change the test. Every expected output is in form C.
+# An empty field is the empty string. Everything else is the literal UTF-8 text.
+# Results that are lists are joined with U+241E (the visible sign for "record separator"):
+#   tokenize        W:text for a word token, O:text for other text, in order
+#   analyzer_input  the forms in order (empty field = no form)
+#   twin_same       input is two words joined with U+241E; 1 = same twin_key, 0 = different
+# is_* functions take one code point and give 1 or 0; has_arabic takes a string and gives 1 or 0.
+# The expected values were typed by hand, not produced by the implementation.
+is_arabic_letter	\u0627	1	U+0627 basic letters and their range ends
+is_arabic_letter	\u0621	1	U+0621 basic letters and their range ends
+is_arabic_letter	\u0620	1	U+0620 basic letters and their range ends
+is_arabic_letter	\u063A	1	U+063A basic letters and their range ends
+is_arabic_letter	\u063B	1	U+063B basic letters and their range ends
+is_arabic_letter	\u063F	1	U+063F basic letters and their range ends
+is_arabic_letter	\u0641	1	U+0641 basic letters and their range ends
+is_arabic_letter	\u064A	1	U+064A basic letters and their range ends
+is_arabic_letter	\u0640	0	U+0640 tatweel is not a letter
+is_arabic_letter	\u064B	0	U+064B marks are not letters
+is_arabic_letter	\u0652	0	U+0652 marks are not letters
+is_arabic_letter	\u0670	0	U+0670 marks are not letters
+is_arabic_letter	\u0660	0	U+0660 Arabic-Indic and Persian digits are not letters
+is_arabic_letter	\u0669	0	U+0669 Arabic-Indic and Persian digits are not letters
+is_arabic_letter	\u06F0	0	U+06F0 Arabic-Indic and Persian digits are not letters
+is_arabic_letter	\u06F9	0	U+06F9 Arabic-Indic and Persian digits are not letters
+is_arabic_letter	\u066E	1	U+066E extended letters
+is_arabic_letter	\u066F	1	U+066F extended letters
+is_arabic_letter	\u0671	1	U+0671 extended letters
+is_arabic_letter	\u0674	1	U+0674 extended letters
+is_arabic_letter	\u067E	1	U+067E extended letters
+is_arabic_letter	\u06A9	1	U+06A9 extended letters
+is_arabic_letter	\u06BE	1	U+06BE extended letters
+is_arabic_letter	\u06CC	1	U+06CC extended letters
+is_arabic_letter	\u06D3	1	U+06D3 extended letters
+is_arabic_letter	\u06D5	1	U+06D5 extended letters
+is_arabic_letter	\u060C	0	U+060C Arabic punctuation and signs
+is_arabic_letter	\u061B	0	U+061B Arabic punctuation and signs
+is_arabic_letter	\u061F	0	U+061F Arabic punctuation and signs
+is_arabic_letter	\u066A	0	U+066A Arabic punctuation and signs
+is_arabic_letter	\u066D	0	U+066D Arabic punctuation and signs
+is_arabic_letter	\u06D4	0	U+06D4 Arabic punctuation and signs
+is_arabic_letter	\u06DD	0	U+06DD Arabic punctuation and signs
+is_arabic_letter	\u06DE	0	U+06DE Arabic punctuation and signs
+is_arabic_letter	\u06E9	0	U+06E9 Arabic punctuation and signs
+is_arabic_letter	\u06FD	0	U+06FD Arabic punctuation and signs
+is_arabic_letter	\u06E5	0	U+06E5 small letters of Quran print count as marks
+is_arabic_letter	\u06E6	0	U+06E6 small letters of Quran print count as marks
+is_arabic_letter	\u08C9	0	U+08C9 small letters of Quran print count as marks
+is_arabic_letter	\u06EE	1	U+06EE extended letters
+is_arabic_letter	\u06EF	1	U+06EF extended letters
+is_arabic_letter	\u06FA	1	U+06FA extended letters
+is_arabic_letter	\u06FC	1	U+06FC extended letters
+is_arabic_letter	\u06FF	1	U+06FF extended letters
+is_arabic_letter	\u0750	1	U+0750 extended letters
+is_arabic_letter	\u077F	1	U+077F extended letters
+is_arabic_letter	\u0870	1	U+0870 Extended-A and Extended-B
+is_arabic_letter	\u0887	1	U+0887 Extended-A and Extended-B
+is_arabic_letter	\u0888	0	U+0888 Extended-A and Extended-B
+is_arabic_letter	\u0889	1	U+0889 Extended-A and Extended-B
+is_arabic_letter	\u088E	1	U+088E Extended-A and Extended-B
+is_arabic_letter	\u0890	0	U+0890 Extended-A and Extended-B
+is_arabic_letter	\u08A0	1	U+08A0 Extended-A and Extended-B
+is_arabic_letter	\u08C8	1	U+08C8 Extended-A and Extended-B
+is_arabic_letter	\u08CA	0	U+08CA Extended-A and Extended-B
+is_arabic_letter	\u08E2	0	U+08E2 Extended-A and Extended-B
+is_arabic_letter	\U00010EC2	1	U+10EC2 Extended-C letters; mathematical alef is not a letter
+is_arabic_letter	\U00010EC4	1	U+10EC4 Extended-C letters; mathematical alef is not a letter
+is_arabic_letter	\U00010EC5	0	U+10EC5 Extended-C letters; mathematical alef is not a letter
+is_arabic_letter	\U0001EE00	0	U+1EE00 Extended-C letters; mathematical alef is not a letter
+is_arabic_letter	\uFB50	1	U+FB50 Presentation Forms-A
+is_arabic_letter	\uFBB1	1	U+FBB1 Presentation Forms-A
+is_arabic_letter	\uFBB2	0	U+FBB2 Presentation Forms-A
+is_arabic_letter	\uFBD3	1	U+FBD3 Presentation Forms-A
+is_arabic_letter	\uFC5D	1	U+FC5D Presentation Forms-A
+is_arabic_letter	\uFC5E	0	U+FC5E Presentation Forms-A
+is_arabic_letter	\uFC63	0	U+FC63 Presentation Forms-A
+is_arabic_letter	\uFC64	1	U+FC64 Presentation Forms-A
+is_arabic_letter	\uFCF1	1	U+FCF1 Presentation Forms-A
+is_arabic_letter	\uFCF2	0	U+FCF2 Presentation Forms-A
+is_arabic_letter	\uFCF4	0	U+FCF4 Presentation Forms-A
+is_arabic_letter	\uFCF5	1	U+FCF5 Presentation Forms-A
+is_arabic_letter	\uFD3D	1	U+FD3D Presentation Forms-A
+is_arabic_letter	\uFD3E	0	U+FD3E Presentation Forms-A
+is_arabic_letter	\uFD40	0	U+FD40 Presentation Forms-A
+is_arabic_letter	\uFD50	1	U+FD50 Presentation Forms-A
+is_arabic_letter	\uFD8F	1	U+FD8F Presentation Forms-A
+is_arabic_letter	\uFD92	1	U+FD92 Presentation Forms-A
+is_arabic_letter	\uFDC7	1	U+FDC7 Presentation Forms-A
+is_arabic_letter	\uFDCF	0	U+FDCF Presentation Forms-A
+is_arabic_letter	\uFDF0	0	U+FDF0 word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDF1	0	U+FDF1 word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDF2	1	U+FDF2 word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDF9	1	U+FDF9 word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDFA	0	U+FDFA word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDFB	0	U+FDFB word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDFC	0	U+FDFC word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFDFD	0	U+FDFD word ligatures: one word is a letter, stop signs, phrases and symbols are not
+is_arabic_letter	\uFE70	0	U+FE70 Presentation Forms-B
+is_arabic_letter	\uFE73	0	U+FE73 Presentation Forms-B
+is_arabic_letter	\uFE76	0	U+FE76 Presentation Forms-B
+is_arabic_letter	\uFE7F	0	U+FE7F Presentation Forms-B
+is_arabic_letter	\uFE80	1	U+FE80 Presentation Forms-B
+is_arabic_letter	\uFEFB	1	U+FEFB Presentation Forms-B
+is_arabic_letter	\uFEFC	1	U+FEFC Presentation Forms-B
+is_arabic_letter	\uFEFF	0	U+FEFF Presentation Forms-B
+is_arabic_letter	\u0061	0	U+0061 other scripts
+is_arabic_letter	\u0031	0	U+0031 other scripts
+is_arabic_letter	\u0020	0	U+0020 other scripts
+is_arabic_letter	\u05D0	0	U+05D0 other scripts
+is_arabic_letter	\u0710	0	U+0710 other scripts
+is_arabic_letter	\u0860	0	U+0860 other scripts
+is_arabic_letter	\u304B	0	U+304B other scripts
+is_mark	\u0610	1	U+0610 basic marks and neighbours
+is_mark	\u061A	1	U+061A basic marks and neighbours
+is_mark	\u061B	0	U+061B basic marks and neighbours
+is_mark	\u061C	0	U+061C basic marks and neighbours
+is_mark	\u064B	1	U+064B basic marks and neighbours
+is_mark	\u0652	1	U+0652 basic marks and neighbours
+is_mark	\u0653	1	U+0653 basic marks and neighbours
+is_mark	\u0654	1	U+0654 basic marks and neighbours
+is_mark	\u0655	1	U+0655 basic marks and neighbours
+is_mark	\u065F	1	U+065F basic marks and neighbours
+is_mark	\u0660	0	U+0660 basic marks and neighbours
+is_mark	\u0670	1	U+0670 basic marks and neighbours
+is_mark	\u0671	0	U+0671 basic marks and neighbours
+is_mark	\u06D5	0	U+06D5 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06D6	1	U+06D6 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06DC	1	U+06DC Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06DD	0	U+06DD Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06DE	0	U+06DE Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06DF	1	U+06DF Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E1	1	U+06E1 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E4	1	U+06E4 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E5	1	U+06E5 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E6	1	U+06E6 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E7	1	U+06E7 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E8	1	U+06E8 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06E9	0	U+06E9 Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06EA	1	U+06EA Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06ED	1	U+06ED Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u06EE	0	U+06EE Quranic signs; U+06E5 and U+06E6 are category Lm but count as marks
+is_mark	\u0896	0	U+0896 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u0897	1	U+0897 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u089F	1	U+089F Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08C8	0	U+08C8 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08C9	1	U+08C9 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08CA	1	U+08CA Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08E1	1	U+08E1 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08E2	0	U+08E2 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08E3	1	U+08E3 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08F0	1	U+08F0 Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\u08FF	1	U+08FF Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\U00010EFB	1	U+10EFB Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\U00010EFC	1	U+10EFC Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\U00010EFF	1	U+10EFF Extended-A, -B, -C marks; U+08E2 is not a mark
+is_mark	\uFC5D	0	U+FC5D presentation forms of marks
+is_mark	\uFC5E	1	U+FC5E presentation forms of marks
+is_mark	\uFC63	1	U+FC63 presentation forms of marks
+is_mark	\uFC64	0	U+FC64 presentation forms of marks
+is_mark	\uFCF2	1	U+FCF2 presentation forms of marks
+is_mark	\uFCF4	1	U+FCF4 presentation forms of marks
+is_mark	\uFE70	1	U+FE70 presentation forms of marks
+is_mark	\uFE71	1	U+FE71 presentation forms of marks
+is_mark	\uFE72	1	U+FE72 presentation forms of marks
+is_mark	\uFE73	0	U+FE73 presentation forms of marks
+is_mark	\uFE74	1	U+FE74 presentation forms of marks
+is_mark	\uFE75	0	U+FE75 presentation forms of marks
+is_mark	\uFE76	1	U+FE76 presentation forms of marks
+is_mark	\uFE7F	1	U+FE7F presentation forms of marks
+is_mark	\uFE80	0	U+FE80 presentation forms of marks
+is_mark	\u0640	0	U+0640 not marks: tatweel, letters, high hamza, a Latin accent, invisible characters
+is_mark	\u0627	0	U+0627 not marks: tatweel, letters, high hamza, a Latin accent, invisible characters
+is_mark	\u0674	0	U+0674 not marks: tatweel, letters, high hamza, a Latin accent, invisible characters
+is_mark	\u0301	0	U+0301 not marks: tatweel, letters, high hamza, a Latin accent, invisible characters
+is_mark	\u200C	0	U+200C not marks: tatweel, letters, high hamza, a Latin accent, invisible characters
+is_mark	\u0020	0	U+0020 not marks: tatweel, letters, high hamza, a Latin accent, invisible characters
+is_tatweel	\u0640	1	U+0640 tatweel class
+is_tatweel	\uFE73	1	U+FE73 tatweel class
+is_tatweel	\u0641	0	U+0641 tatweel class
+is_tatweel	\u005F	0	U+005F tatweel class
+is_tatweel	\u2014	0	U+2014 tatweel class
+is_tatweel	\u0883	0	U+0883 tatweel class
+is_invisible	\u00AD	1	U+00AD invisible characters
+is_invisible	\u034F	1	U+034F invisible characters
+is_invisible	\u061C	1	U+061C invisible characters
+is_invisible	\u200B	1	U+200B invisible characters
+is_invisible	\u200C	1	U+200C invisible characters
+is_invisible	\u200D	1	U+200D invisible characters
+is_invisible	\u200E	1	U+200E invisible characters
+is_invisible	\u200F	1	U+200F invisible characters
+is_invisible	\u202A	1	U+202A invisible characters
+is_invisible	\u202E	1	U+202E invisible characters
+is_invisible	\u2060	1	U+2060 invisible characters
+is_invisible	\u2064	1	U+2064 invisible characters
+is_invisible	\u2066	1	U+2066 invisible characters
+is_invisible	\u2069	1	U+2069 invisible characters
+is_invisible	\u206F	1	U+206F invisible characters
+is_invisible	\uFEFF	1	U+FEFF invisible characters
+is_invisible	\u0020	0	U+0020 not invisible: spaces, separators, visible format signs
+is_invisible	\u00A0	0	U+00A0 not invisible: spaces, separators, visible format signs
+is_invisible	\u2009	0	U+2009 not invisible: spaces, separators, visible format signs
+is_invisible	\u200A	0	U+200A not invisible: spaces, separators, visible format signs
+is_invisible	\u2010	0	U+2010 not invisible: spaces, separators, visible format signs
+is_invisible	\u2028	0	U+2028 not invisible: spaces, separators, visible format signs
+is_invisible	\u202F	0	U+202F not invisible: spaces, separators, visible format signs
+is_invisible	\u2065	0	U+2065 not invisible: spaces, separators, visible format signs
+is_invisible	\u180E	0	U+180E not invisible: spaces, separators, visible format signs
+is_invisible	\uFE0F	0	U+FE0F not invisible: spaces, separators, visible format signs
+is_invisible	\u0640	0	U+0640 not invisible: spaces, separators, visible format signs
+is_invisible	\u06DD	0	U+06DD not invisible: spaces, separators, visible format signs
+is_invisible	\u0600	0	U+0600 not invisible: spaces, separators, visible format signs
+is_invisible	\u000A	0	U+000A not invisible: spaces, separators, visible format signs
+is_invisible	\u0009	0	U+0009 not invisible: spaces, separators, visible format signs
+has_arabic	كتاب	1	plain word
+has_arabic	hello	0	Latin
+has_arabic	١٢٣	0	Arabic-Indic digits only
+has_arabic	ـَـ	0	tatweel and a mark only
+has_arabic	\uFDFA	0	phrase ligature is not Arabic text
+has_arabic	\uFDFD	0	bismillah symbol
+has_arabic	\uFDF2	1	Allah ligature is a word
+has_arabic	abc ک	1	one Persian kaf
+has_arabic		0	empty
+has_arabic	؟،	0	Arabic punctuation only
+has_arabic	かき	0	Japanese
+has_arabic	\uFE76	0	a mark form
+has_arabic	\uFEFB	1	lam-alef ligature
+has_arabic	čćž	0	Croatian
+fold_presentation	\uFEDB\uFE98\uFE8E\uFE8F	كتاب	letter forms
+fold_presentation	\uFEFB	لا	lam-alef
+fold_presentation	\uFEF7	لأ	lam-alef with hamza: U+0644 U+0623
+fold_presentation	\uFEF5	لآ	lam-alef with madda: U+0644 U+0622
+fold_presentation	ا\uFEF7رض	الأرض	ligature inside a headword (05 F14)
+fold_presentation	\uFDF2	الله	Allah: four letters, no marks
+fold_presentation	\uFDF4	محمد	one-word ligature
+fold_presentation	\uFDFA	\uFDFA	phrase ligature stays
+fold_presentation	\uFDFB	\uFDFB	phrase ligature stays
+fold_presentation	\uFDFC	\uFDFC	rial sign stays
+fold_presentation	\uFDF0	\uFDF0	Quranic stop sign stays
+fold_presentation	\uFDFD	\uFDFD	bismillah stays
+fold_presentation	\uFE76	َ	isolated fatha: the space of NFKC is dropped
+fold_presentation	\uFE77	ـَ	medial fatha: tatweel + fatha
+fold_presentation	\uFE70	ً	isolated fathatan
+fold_presentation	\uFC60	َّ	shadda+fatha ligature
+fold_presentation	\uFC63	ّٰ	shadda+dagger alef ligature
+fold_presentation	\uFC5E	ٌّ	shadda+dammatan ligature
+fold_presentation	\uFCF2	ـَّ	medial shadda+fatha
+fold_presentation	\uFE73	\uFE73	tail fragment stays (tatweel class)
+fold_presentation	\uFEDB\uFE76\uFE98\uFE76\uFE90	كَتَب	word with mark forms (review B10)
+fold_presentation	\uFD3C	اً	alef with fathatan
+fold_presentation	\uFBFC	ی	Farsi yeh form
+fold_presentation	\uFB56	پ	peh form
+fold_presentation	ﬁ x ² Ａ\u00A0	ﬁ x ² Ａ\u00A0	nothing outside the Arabic presentation blocks is touched
+fold_presentation	ٵ	ٵ	Kazakh high hamza alef is not a presentation form
+fold_presentation	كتاب	كتاب	plain text unchanged
+tokenize			empty input, no token
+tokenize	كتاب	W:كتاب	one word
+tokenize	hello	O:hello	Latin word is other text
+tokenize	ذهب الطالب	W:ذهب␞O: ␞W:الطالب	space
+tokenize	هل قرأت الكتاب؟ نعم، قرأته.	W:هل␞O: ␞W:قرأت␞O: ␞W:الكتاب␞O:؟ ␞W:نعم␞O:، ␞W:قرأته␞O:.	Arabic question mark and comma are other text, glued to the neighbour space
+tokenize	قال،ثم	W:قال␞O:،␞W:ثم	Arabic comma without spaces
+tokenize	أولاً؛ثانياً	W:أولاً␞O:؛␞W:ثانياً	Arabic semicolon
+tokenize	عبد-الله	W:عبد␞O:-␞W:الله	inner hyphen splits
+tokenize	عبد_الله	W:عبد␞O:_␞W:الله	underscore splits
+tokenize	ما'ت	W:ما␞O:'␞W:ت	apostrophe splits
+tokenize	Ahmedكتاب	O:Ahmed␞W:كتاب	Latin glued to Arabic
+tokenize	الـDNA	W:الـ␞O:DNA	article + tatweel + Latin
+tokenize	كتاب2024	W:كتاب␞O:2024	ASCII digits glued
+tokenize	عام٢٠٢٤	W:عام␞O:٢٠٢٤	Arabic-Indic digits glued
+tokenize	١٢٣	O:١٢٣	digits only
+tokenize	٪١٠ من	O:٪١٠ ␞W:من	percent sign and digits
+tokenize	كـتـــاب	W:كـتـــاب	tatweel inside a word
+tokenize	ـَ	O:ـَ	tatweel and mark without a letter are other text
+tokenize	قَرَأَ الطَّالِبُ	W:قَرَأَ␞O: ␞W:الطَّالِبُ	marks stay in the word
+tokenize	شي\u200Cء	W:شي\u200Cء	zero width non-joiner inside
+tokenize	كتا\u200Fب	W:كتا\u200Fب	right-to-left mark inside (review B11)
+tokenize	\u200Fجمع	W:\u200Fجمع	leading right-to-left mark belongs to the word
+tokenize	كتاب\u200F.	W:كتاب\u200F␞O:.	trailing right-to-left mark belongs to the word
+tokenize	a \u200F b	O:a \u200F b	invisible character without a letter is other text
+tokenize	كتاب\u00ADها	W:كتاب\u00ADها	soft hyphen inside
+tokenize	كتاب\u200Bجديد	W:كتاب\u200Bجديد	zero width space does not end a word
+tokenize	\uFEFFبِسْمِ	W:\uFEFFبِسْمِ	byte order mark before the first word
+tokenize	كؘتب	W:كؘتب	mark U+0618 inside (review B11)
+tokenize	سطر أول\u000Aسطر ثان	W:سطر␞O: ␞W:أول␞O:\u000A␞W:سطر␞O: ␞W:ثان	line feed is other text
+tokenize	كتاب\u000D\u000Aقلم	W:كتاب␞O:\u000D\u000A␞W:قلم	CR LF
+tokenize	\u0020 كتاب \u0020	O:  ␞W:كتاب␞O: \u0020	leading and trailing spaces are kept
+tokenize	كتاب\u00A0جديد	W:كتاب␞O:\u00A0␞W:جديد	no-break space separates
+tokenize	ۖ كتاب ۞	O:ۖ ␞W:كتاب␞O: ۞	free-standing Quranic signs
+tokenize	بِهِۦ	W:بِهِۦ	small yeh stays in the word
+tokenize	ٱلنَّارِۖ	W:ٱلنَّارِۖ	pause sign glued to the word
+tokenize	ٱلۡعَٰلَمِينَ\u00A0٢	W:ٱلۡعَٰلَمِينَ␞O:\u00A0٢	verse number after a no-break space
+tokenize	\u06DD١٢	O:\u06DD١٢	end of ayah sign with digits
+tokenize	\uFEFB \uFEDB\uFE98\uFE8E\uFE8F	W:\uFEFB␞O: ␞W:\uFEDB\uFE98\uFE8E\uFE8F	presentation forms are word characters
+tokenize	\uFEDB\uFE76\uFE98\uFE76\uFE90	W:\uFEDB\uFE76\uFE98\uFE76\uFE90	mark forms do not split the word
+tokenize	قال \uFDFA ذلك	W:قال␞O: \uFDFA ␞W:ذلك	phrase ligature is other text
+tokenize	عبد\uFDF2	W:عبد\uFDF2	Allah ligature joins the word
+tokenize	(كتاب)	O:(␞W:كتاب␞O:)	brackets
+tokenize	«كتاب»،	O:«␞W:كتاب␞O:»،	quotation marks
+tokenize	أتو|أتا	W:أتو␞O:|␞W:أتا	bar of a root notation
+tokenize	0 ك ت ب	O:0 ␞W:ك␞O: ␞W:ت␞O: ␞W:ب	spaced root
+tokenize	کتاب	W:کتاب	Persian kaf
+tokenize	هل ذهب? [1]	W:هل␞O: ␞W:ذهب␞O:? [1]	ASCII punctuation and digits
+tokenize	#عبد_الله	O:#␞W:عبد␞O:_␞W:الله	hashtag
+tokenize	كتاب.قلم	W:كتاب␞O:.␞W:قلم	full stop without space
+tokenize	ص\uFE73	W:ص\uFE73	tail fragment behaves like a tatweel
+skeleton			empty
+skeleton	كِتَاب	كتاب	marks removed
+skeleton	مُحَمَّدٌ	محمد	shadda and tanwin
+skeleton	كـتـــاب	كتاب	tatweel removed
+skeleton	ـ		only a tatweel
+skeleton	أَكَلَ	أكل	hamza on alef stays
+skeleton	إِلَى	إلى	hamza below and alef maksura stay
+skeleton	آمَنَ	آمن	alef madda stays
+skeleton	مَدْرَسَةٌ	مدرسة	teh marbuta stays
+skeleton	ٱلرَّحْمَٰنِ	ٱلرحمن	alef wasla stays, dagger alef removed
+skeleton	اللّٰه	الله	dagger alef removed
+skeleton	ا\u0654كل	أكل	alef + combining hamza is composed before marks are removed
+skeleton	ا\u0655لى	إلى	combining hamza below
+skeleton	ا\u0653من	آمن	combining madda
+skeleton	و\u0654	ؤ	waw + combining hamza
+skeleton	ي\u0654	ئ	yeh + combining hamza
+skeleton	ا\u064E\u0654كل	أكل	fatha between alef and the combining hamza does not block
+skeleton	ب\u0651\u064E	ب	shadda before fatha
+skeleton	شي\u200Cء	شيء	zero width non-joiner
+skeleton	\u200Fجمع	جمع	right-to-left mark
+skeleton	\uFEFFكتاب	كتاب	byte order mark
+skeleton	حوشك\u200F	حوشك	trailing mark of a headword (05 F14)
+skeleton	كتاب\u200Bجديد	كتابجديد	zero width space
+skeleton	كتاب\u00ADها	كتابها	soft hyphen
+skeleton	\uFEDB\uFE98\uFE8E\uFE8F	كتاب	presentation forms
+skeleton	ا\uFEF7رض	الأرض	lam-alef ligature in a headword
+skeleton	الخ\uFEFBعة	الخلاعة	lam-alef ligature
+skeleton	\uFDF2	الله	Allah ligature
+skeleton	\uFEDB\uFE76\uFE98\uFE76\uFE90	كتب	mark forms removed, no space left (review B10)
+skeleton	\uFC5E		a mark ligature alone leaves nothing
+skeleton	ص\uFE73	ص	tail fragment removed
+skeleton	ك ت ب	ك ت ب	spaces stay
+skeleton	0 ك ت ب	0 ك ت ب	root notation stays
+skeleton	أتو|أتا	أتو|أتا	bar stays
+skeleton	أبت3	أبت3	digit stays
+skeleton	كتاب؟	كتاب؟	punctuation stays
+skeleton	كتاب\u00A0جديد	كتاب\u00A0جديد	no-break space stays
+skeleton	کتاب	کتاب	Persian kaf is NOT changed by skeleton
+skeleton	علی	علی	Farsi yeh is NOT changed by skeleton
+skeleton	بِهِۦ	به	small yeh removed
+skeleton	لَهُۥ	له	small waw removed
+skeleton	ٱلۡحَمۡدُ	ٱلحمد	Quranic sukun U+06E1 removed
+skeleton	فِيٓ	في	madda sign on a yeh removed
+skeleton	شَيْـًٔا	شيا	a hamza written on a tatweel is LOST by skeleton (analyzer_input keeps it)
+skeleton	قُرْءَان	قرءان	hamza on the line stays
+skeleton	Café e\u0301	Café é	Latin text: only NFC
+skeleton	كؘتب	كتب	mark U+0618
+skeleton	\uFE77		medial fatha form: tatweel and mark both go
+twin_key	في	في	yeh
+twin_key	فى	في	final alef maksura = yeh
+twin_key	فی	في	Farsi yeh = yeh
+twin_key	عربى	عربي	Egyptian spelling
+twin_key	علی	علي	Farsi yeh at the end
+twin_key	على	علي	alef maksura at the end
+twin_key	أید	أيد	Farsi yeh inside
+twin_key	کتاب	كتاب	keheh = kaf
+twin_key	اھل	اهل	heh doachashmee = heh
+twin_key	مسؤول	مسءول	hamza on waw = hamza
+twin_key	مسئول	مسءول	hamza on yeh = hamza
+twin_key	شؤون	شءون	seat
+twin_key	شئون	شءون	seat
+twin_key	امرؤ	امرء	seat at the end
+twin_key	امرئ	امرء	seat at the end
+twin_key	امرء	امرء	hamza on the line
+twin_key	ٱلله	الله	alef wasla = alef
+twin_key	كِتَاب	كتاب	skeleton first
+twin_key	\uFEDB\uFE98\uFE8E\uFE8F	كتاب	presentation forms
+twin_key	التورىة	التورىة	alef maksura inside the word stays
+twin_key	على كل	علي كل	alef maksura before a space counts as final
+twin_key	ءامن	ءامن	hamza at the start unchanged
+twin_key	كان	كان	bare alef stays
+twin_key	كأن	كأن	alef with hamza stays
+twin_key	إمام	إمام	hamza below stays
+twin_key	آخر	آخر	madda stays
+twin_key	كرة	كرة	teh marbuta stays
+twin_key	كره	كره	heh stays
+twin_key			empty
+twin_same	في␞فى	1	twins
+twin_same	عربي␞عربى	1	twins
+twin_same	مسؤول␞مسئول	1	twins
+twin_same	شؤون␞شئون	1	twins
+twin_same	رؤوس␞رءوس	1	twins
+twin_same	امرؤ␞امرئ	1	twins
+twin_same	علی␞على	1	twins Farsi yeh and alef maksura
+twin_same	کتاب␞كتاب	1	twins
+twin_same	اھل␞اهل	1	twins
+twin_same	ٱلكتاب␞الكتاب	1	twins alef wasla
+twin_same	كِتَابٌ␞كتاب	1	twins marks
+twin_same	كان␞كأن	0	must stay different, pair 1
+twin_same	أمام␞إمام	0	must stay different, pair 2
+twin_same	آخر␞أخر	0	must stay different, pair 3
+twin_same	أن␞إن	0	must stay different, pair 4
+twin_same	إلى␞آلى	0	must stay different, pair 5
+twin_same	هنا␞هنأ	0	must stay different, pair 6
+twin_same	تاجر␞تأجر	0	must stay different, pair 7
+twin_same	كرة␞كره	0	must stay different, pair 8
+twin_same	قوة␞قوه	0	must stay different, pair 9
+twin_same	شابة␞شابه	0	must stay different, pair 10
+twin_same	أمة␞أمه	0	must stay different, pair 11
+twin_same	بدأ␞بدا	0	must stay different, pair 12
+twin_same	ماء␞مآء	0	must stay different, pair 13: not twins, the plan must not expect it
+twin_same	هيئة␞هيأة	0	must stay different, pair 14: alef seat is not folded
+twin_same	شيء␞شئ	0	must stay different, pair 15: a letter is missing
+analyzer_input			empty: no form
+analyzer_input	كتاب	كتاب	plain word: one form, unchanged
+analyzer_input	الْمُعَلِّمُونَ	الْمُعَلِّمُونَ	fully vocalised: the nine known marks stay
+analyzer_input	ر\u064Eب\u0651\u0650	رَبِّ	result is NFC (kasra before shadda)
+analyzer_input	کتاب	كتاب	keheh U+06A9 -> kaf
+analyzer_input	علی	علي	Farsi yeh U+06CC -> yeh
+analyzer_input	اھل	اهل	heh doachashmee U+06BE -> heh
+analyzer_input	شي\u200Cء	شيء	zero width non-joiner dropped
+analyzer_input	كتا\u200Fب	كتاب	right-to-left mark dropped
+analyzer_input	كـتـــاب	كتاب	tatweel dropped
+analyzer_input	\uFEDB\uFE98\uFE8E\uFE8F	كتاب	presentation forms folded
+analyzer_input	\uFDF2	الله	Allah ligature
+analyzer_input	\uFEDB\uFE76\uFE98\uFE76\uFE90	كَتَب	mark forms become marks
+analyzer_input	ا\uFEF7رض	الأرض	lam-alef ligature
+analyzer_input	ٱلۡحَمۡدُ	ٱلْحَمْدُ	U+06E1 -> sukun U+0652
+analyzer_input	بِهِۦ	بِهِ	small yeh after heh dropped; no second form
+analyzer_input	لَهُۥ	لَهُ	small waw after heh dropped; no second form
+analyzer_input	ٱلنَّارِۖ	ٱلنَّارِ	small high pause sign dropped
+analyzer_input	سَيِّئَةٗ	سَيِّئَة	U+0657 dropped
+analyzer_input	هُدًۭى	هُدًى	U+06ED dropped, fathatan stays
+analyzer_input	كِتَابࣰا	كِتَابًا	open fathatan U+08F0 -> fathatan
+analyzer_input	أَنَا۠	أَنَا	U+06E0 dropped
+analyzer_input	قَالُوٓا۟	قَالُوا	madda sign and silent-letter sign dropped
+analyzer_input	ٱلض\u064E\u0651ا\u0653ل\u0650\u0651ين\u064E	ٱلضَّآلِّينَ	alef + U+0653 is the letter U+0622 after NFC
+analyzer_input	ٱلْكِتَٰبُ	ٱلْكِتَٰبُ␞ٱلْكِتَابُ	dagger alef: second form writes it as alef
+analyzer_input	هَٰذَا	هَٰذَا␞هَاذَا	the caller keeps the first form here (finding 7)
+analyzer_input	عَلَىٰ	عَلَىٰ	dagger alef on a final alef maksura: no second form
+analyzer_input	هَدَىٰهُمْ	هَدَىٰهُمْ␞هَدَاهُمْ	alef maksura + dagger alef inside the word = alef
+analyzer_input	ٱلص\u0651\u064Eل\u064Eو\u0670ة\u064E	ٱلصَّلَوٰةَ␞ٱلصَّلَاةَ	waw without a vowel + dagger alef = alef
+analyzer_input	ٱلس\u0651\u064Eم\u064E\u0670و\u064E\u0670ت\u0650	ٱلسَّمَٰوَٰتِ␞ٱلسَّمَاوَاتِ	waw with a fatha keeps its place
+analyzer_input	ٱلر\u0651\u0650ب\u064Eو\u0670ا\u06DF	ٱلرِّبَوٰا␞ٱلرِّبَا	waw seat + silent final alef
+analyzer_input	أُو۟لَٰٓئِكَ	أُولَٰئِكَ␞أُولَائِكَ	sample B spelling of ula'ika
+analyzer_input	أُو۟لَـٰٓئِكَ	أُولَٰئِكَ␞أُولَائِكَ	sample A: the dagger alef sits on a tatweel, same result
+analyzer_input	ءَامَنُوا۟	ءَامَنُوا␞آمَنُوا	hamza + alef = alef madda in the second form
+analyzer_input	ٱلْقُرْءَانُ	ٱلْقُرْءَانُ␞ٱلْقُرْآنُ	hamza + alef inside the word
+analyzer_input	لِءَادَمَ	لِءَادَمَ␞لِآدَمَ	the kasra of li- does not stop the madda
+analyzer_input	جُزْءًا	جُزْءًا	hamza + fathatan + alef is NOT a madda
+analyzer_input	قراءات	قراءات	hamza + alef after an alef stays
+analyzer_input	سيئات	سيئات	yeh seat after a yeh stays
+analyzer_input	ٱلْـَٔاخِرَةِ	ٱلْآخِرَةِ	seatless hamza + alef = alef madda, already in the first form
+analyzer_input	خَطِيٓـَٔتُهُۥ	خَطِيئَتُهُ	seatless hamza after a long yeh: yeh seat
+analyzer_input	يَسْـَٔلُونَكَ	يَسْأَلُونَكَ	seatless hamza with fatha: alef seat
+analyzer_input	مَسْـُٔولًا	مَسْؤُولًا	seatless hamza with damma: waw seat
+analyzer_input	يَـُٔودُهُۥ	يَؤُودُهُ	a yeh with a vowel before it does not force the yeh seat
+analyzer_input	أَنۢبِـُٔونِى	أَنبِئُونِى	kasra before the hamza: yeh seat
+analyzer_input	شَيْـًٔا	شَيْئًا	seatless hamza after yeh with sukun
+analyzer_input	بِـَٔايَٰتِنَا	بِآيَٰتِنَا␞بِآيَاتِنَا	the kasra of bi- does not count for the seat
+analyzer_input	ٱلْـَٰٔنَ	ٱلْآَنَ	tatweel with hamza and dagger alef = alef madda
+analyzer_input	ٱلن\u0651\u064Eب\u0650ي\u0651\u0650ـ\u06E7ن\u064E	ٱلنَّبِيِّينَ	tatweel + small high yeh = yeh
+analyzer_input	ٱلن\u0651\u064Eب\u0650ي\u0651\u0650ۦن\u064E	ٱلنَّبِيِّنَ␞ٱلنَّبِيِّينَ	small yeh not after heh: a yeh in the second form
+analyzer_input	إِسْرَٰٓءِيلَ	إِسْرَٰءِيلَ␞إِسْرَائِيلَ	hamza on the line with kasra gets the yeh seat
+analyzer_input	مُسْتَهْزِءُونَ	مُسْتَهْزِءُونَ␞مُسْتَهْزِئُونَ	hamza on the line after a kasra
+analyzer_input	رُءُوسَكُمْ	رُءُوسَكُمْ␞رُؤُوسَكُمْ	hamza on the line with damma gets the waw seat
+analyzer_input	ٱلل\u0651\u064Eه\u0650	ٱللَّهِ	no Quranic feature: one form
+analyzer_input	اللّٰهِ	اللّٰهِ␞اللّاهِ	modern spelling with dagger alef; the caller keeps the first form
+analyzer_input	گال	گال	gaf U+06AF is accepted by the analyzer
+analyzer_input	ډال		a letter the analyzer does not know: no form
+analyzer_input	كتاب2		a digit: no form (tokenize never hands this over)
+analyzer_input	abc		no Arabic letter: no form
+analyzer_input	ـ		only a tatweel: no form
+analyzer_input	َ		only a mark: no form
+html_escape	<b>&"'	&lt;b&gt;&amp;&quot;&#39;	the five characters
+html_escape	كتاب	كتاب	Arabic unchanged
+html_escape	a&amp;b	a&amp;amp;b	an existing entity is escaped again
+html_escape	شي\u200Cء	شي\u200Cء	invisible characters unchanged
+html_escape			empty
+html_escape	قال "مرحبا" 'x' <b>&	قال &quot;مرحبا&quot; &#39;x&#39; &lt;b&gt;&amp;	sentence with quotes
+html_escape	a\u000Ab	a\u000Ab	line feed unchanged (the renderer turns it into <br>)
+is_arabic_letter	\u088F	1	U+088F added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010EC6	1	U+10EC6 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010EC7	1	U+10EC7 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010EC8	0	U+10EC8 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010ED8	0	U+10ED8 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010ED9	1	U+10ED9 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010EEE	1	U+10EEE added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010EEF	0	U+10EEF added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010ECB	0	U+10ECB added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\U00010EF0	0	U+10EF0 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\uFBC3	0	U+FBC3 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_arabic_letter	\uFD90	0	U+FD90 added by Unicode 17.0 and 18.0: letters are letters, marks and symbols are not
+is_mark	\U00010EC5	1	U+10EC5 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010EC6	0	U+10EC6 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010ECA	0	U+10ECA added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010ECB	1	U+10ECB added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010ECF	1	U+10ECF added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010ED0	0	U+10ED0 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010ED9	0	U+10ED9 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010EEF	0	U+10EEF added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010EF0	1	U+10EF0 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010EF9	1	U+10EF9 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\U00010EFA	1	U+10EFA added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\u088F	0	U+088F added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+is_mark	\uFBC3	0	U+FBC3 added by Unicode 17.0 and 18.0: marks, and the small letter U+10EC5
+analyzer_input	ٱل\u0651\u064Eي\u0652ل\u0650	ٱلَّيْلِ␞ٱللَّيْلِ	one lam with shadda after the alef wasla: second form with two lams (the night)
+analyzer_input	و\u064Eٱل\u0651\u064E\u0670ت\u0650ى	وَٱلَّٰتِى␞وَٱللَّاتِى	one lam and a dagger alef: two lams and an alef in the second form
+analyzer_input	ٱل\u0651\u064Eذ\u0650ين\u064E	ٱلَّذِينَ	dhal with kasra after the lam: this pronoun has one lam in modern spelling too, no second form
+analyzer_input	ٱلل\u0651\u064Eه\u0650	ٱللَّهِ	two lams already: the lam with shadda is not directly after the alef wasla
+analyzer_input	ال\u0651\u064Eذ\u0650ي	الَّذِي	plain alef, not alef wasla: no second form
+analyzer_input	ل\u0650ل\u0651\u064Eذ\u0650ين\u064E	لِلَّذِينَ	lam with shadda after another lam: no second form
+analyzer_input	ٱل\u0651\u064Eذ\u064Eان\u0650	ٱلَّذَانِ␞ٱللَّذَانِ	dhal with fatha after the lam (the dual): second form with two lams
+analyzer_input	ب\u0650ٱل\u0651\u064Eذ\u0650ى	بِٱلَّذِى	preposition + pronoun with one lam: no second form
+analyzer_input	ٱل\u0651\u064Eت\u0650ى	ٱلَّتِى	teh with kasra after the lam: no second form
+analyzer_input	ٱلّذي	ٱلّذي	dhal without a vowel after the lam: no second form
+analyzer_input	\u0640\u0654		a tatweel with a hamza above and no letter: no form (it would become a hamza letter otherwise)
+analyzer_input	\u0640\u06E7		a tatweel with a small high yeh and no letter: no form
+analyzer_input	\uFE77\u0654		a mark form that folds to tatweel + fatha, with a hamza above, no letter: no form

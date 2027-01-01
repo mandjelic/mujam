@@ -1,0 +1,28 @@
+[package]
+name = "arabic"
+description = "Takes Arabic words apart: dictionary forms, roots and readings, checked against the headwords of dictionaries"
+# Copied from gd-arabic, which is under this licence.
+license = "GPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# The small morphology database of the tests, for the tests of other crates.
+testing = ["dep:tempfile"]
+
+[dependencies]
+fst.workspace = true
+memmap2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,111 @@
+# form	acceptable lex|pos (first = preferred)	remark
+حياتك	حَياة_1|noun	
+أسمع	سَمِع-a_1|verb	
+قسم	قِسْم_2|noun ; قِسْم_1|noun	
+السلاح	سِلاح_1|noun ; سِلاح_2|noun	
+قلب	قَلْب_3|noun	
+فرقة	فِرْقَة_1|noun ; فِرْقَة_2|noun	
+إشارة	إِشارَة_1|noun	
+عاما	عام_1|noun	
+لطيفاً	لَطِيف_1|adj	
+عنّي	عَن_1|prep	
+أفعلها	فَعَل-a_1|verb	
+كارول	none	foreign name, no analysis
+سايمون	سايْمُون_1|noun_prop	
+الغريبة	غَرِيب_1|adj ; غَرِيب_2|noun	
+أخبركِ	أَخْبَر_1|verb	
+المحادثة	مُحادَثَة_1|noun	
+بريء	بَرِيء_1|adj	
+حر	حُرّ_1|adj ; حَرّ_1|noun	
+الداخلي	داخِلِيّ_1|adj	
+أقابل	قابَل_1|verb	
+يسرق	سَرَق-i_1|verb	
+تولي	تَوَلِّي_1|noun ; أَوْلَى_1|verb ; تَوَلَّى_1|verb	noun tawalli, verbs awla and tawalla all plausible
+الجناح	جَناح_1|noun	
+سارا	none	the name Sara is not in the database
+موتى	مَيِّت_1|noun	
+الملعون	مَلْعُون_1|adj	
+تلمسني	لَمَس-ui_1|verb	
+وقتنا	وَقْت_1|noun	
+متعددة	مُتَعَدِّد_1|adj	
+بالخوف	خَوْف_1|noun	
+الملاعين	مَلْعُون_1|noun	
+مظلم	مُظْلِم_1|adj	
+قصدي	قَصْد_1|noun ; قَصْدِيّ_1|adj	
+قمامة	قُمامَة_1|noun	
+لليوم	يَوْم_1|noun	
+حلقات	حَلْقَة_1|noun	
+أنتهيت	ٱِنْتَهَى_1|verb	
+لعملية	عَمَلِيَّة_1|noun	
+اهدأي	none	imperative ihda'i is not analysed
+آليس	none	the name Alice is not in the database
+يجمع	جَمَع-a_1|verb	
+فصيلة	فَصِيل_1|noun	
+نزلت	نَزَل-i_1|verb ; نَزِل-a_1|verb	
+بوريس	بُورِيس_1|noun_prop	
+فتحه	فَتَح-a_1|verb ; فَتْح_1|noun	
+يقتله	قَتَل-u_1|verb	
+الدعوى	دَعْوَى_1|noun	
+تحضير	تَحْضِير_1|noun	
+خوض	خَوْض_1|noun	
+حددت	حَدَّد_1|verb	
+كهرباء	كَهْرَباء_1|noun	
+فواتير	فاتُورَة_1|noun	
+لطبيب	طَبِيب_1|noun	
+سارّة	سارّ_2|adj	
+أيًّا	أَيّ_1|pron_rel	
+تفتقد	ٱِفْتَقَد_1|verb	
+ولديّ	لَدَى_1|noun ; وَلَد_1|noun	
+ركبتي	رُكْبَة_1|noun	
+شعبك	شَعْب_1|noun	
+مُجددًا	مُجَدَّداً_1|adv ; مُجَدَّد_1|adj	
+بالم	أَلَم_1|noun ; بالْم_1|noun_prop	
+عِندما	عِنْد_1|noun	
+النعيم	نَعِيم_2|noun	
+يقولها	قال-u_1|verb	
+الأعين	عَيْن_2|noun	
+مشروط	مَشْرُوط_1|adj	
+أمسكه	أَمْسَك_1|verb ; مَسَك-u_1|verb	
+أضيف	أَضاف_1|verb	
+مالون	none	foreign name, no analysis
+مرتدياً	none	no analysis for murtadiyan
+تذكار	تَذْكار_1|noun	
+مسئولية	مَسْؤُولِيَّة_1|noun	
+كالفن	كالْفِن_1|noun_prop ; فَنّ_1|noun	
+بإنقاذ	إِنْقاذ_1|noun	
+المستشفي	مُسْتَشْفَى_1|noun	
+بونغ	none	foreign name, no analysis
+معجون	مَعْجُون_1|noun	
+أعطيتهم	أَعْطَى_1|verb	
+بالإثارة	إِثارَة_1|noun	
+ستعرفين	عَرَف-i_1|verb	
+أضطررت	ٱِضْطَرّ_1|verb	
+العطل	عُطْل_1|noun	
+بالنفس	نَفْس_1|noun ; نَفْس_2|noun	
+منشغل	مُنْشَغِل_1|adj	
+تَحْصلُ	حَصَل-u_1|verb ; حَصَل-u_2|verb	
+الاستقرار	ٱِسْتِقْرار_1|noun	
+روكو	none	foreign name, no analysis
+مخصصة	مُخَصَّص_1|adj	
+رأسا	رَأْس_1|noun ; رَأْس_3|noun	
+مسك	مَسَك-u_1|verb ; مِسْك_1|noun ; مَسْك_1|noun	
+شتاء	شِتاء_1|noun ; شِتاء_2|noun	
+يشعروا	شَعَر-u_1|verb	
+للقفز	قَفْز_1|noun ; قَفْز_2|noun	
+وإنّما	إِنَّما_1|verb_pseudo	
+منطقتنا	مِنْطَقَة_1|noun	
+خزانتك	خِزانَة_1|noun	
+تسيء	أَساء_1|verb ; أَساء_2|verb	
+أبدي	أَبَدِيّ_1|adj ; أَبْدَى_1|verb	
+واتصل	ٱِتَّصَل_1|verb ; ٱِتَّصَل_2|verb	
+سيراً	سَيْر_1|noun ; سَيْر_2|noun	
+ريتشيل	none	foreign name, no analysis
+تشفى	شَفَى_1|verb ; تَشَفَّى_1|verb	
+مصافحة	مُصافَحَة_1|noun	
+عملٍ	عَمَل_1|noun	token has kasratan
+أغيّر	غَيَّر_1|verb	token has shadda
+معقداً	مُعَقَّد_1|adj	
+ماكدونالد	ماكْدُونالْد_1|noun_prop	
+أدعوها	دَعا-u_1|verb	
+السهول	سَهْل_1|noun	
+بانتظام	ٱِنْتِظام_1|noun	

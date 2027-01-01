@@ -1,0 +1,47 @@
+# CLAUDE.md
+
+Mujam is an Arabic dictionary for Linux and Windows, written in Rust with a Tauri window. It replaces GoldenDict for
+gd-arabic, from which the Arabic engine was copied.
+
+## Commands
+
+```sh
+cargo test --locked -p arabic                    # one crate
+cargo test --locked -p arabic --lib marks::      # unit tests of one module
+cargo clippy --locked --all-targets && cargo fmt --check
+```
+
+Tests with real words need the morphology database in `~/.local/share/mujam` or in the folder `MUJAM_TEST_DATA`:
+`src/morphology.db` and `morph.idx`, which `cargo run -p arabic --example compile` makes out of it. **Without them these
+tests print `skipped: no morphology data` and still pass.**
+
+## Crates
+
+- `crates/arabic`: the engine. `sentence::pieces` splits a text and analyses its words. `resolve::Word` has the readings of
+  a word, their roots, and which of them a dictionary can answer. `headwords::Headwords` is what it knows about the
+  dictionaries: one index file for each, asked together.
+
+### Inside the engine
+
+1. `text.rs` tokenizes and normalizes. It has its own character tables instead of `char` methods, and its functions must
+   accept any string without panicking.
+2. `morph/analyze.rs` reproduces the analyses and ranking of CAMeL Tools 1.6.0. Preferences of this program do not belong
+   there.
+3. `readings.rs` groups analyses into dictionary forms, using `marks.rs` (typed vowel marks as evidence) and `order.rs`
+   (which reading comes first).
+4. `roots.rs` restores the و, ي and hamza that the database masks in roots. `morph/rootinfo.rs` gives the order to try them
+   in, and the user's own headwords decide which root exists.
+5. `resolve.rs` picks the dictionary form that some dictionary can answer.
+
+Corrections of single words go in `morph/overrides.rs` (names and roots, applied when the database is compiled) or
+`order_tables.rs` (order of readings). When the layout or the content of an index file changes, change its magic too, so
+that old files are refused.
+
+## Rules
+
+- Changes to `main` go through a pull request that says what changed and which tests ran.
+- A fix for a lookup needs a small Arabic example with the expected reading, dictionary form or root. Keep vowel marks when
+  they affect the result.
+- Never commit or package the morphology database, compiled indexes, dictionaries or anything from them, Anki collections
+  or personal settings. The database is GPL-2.0-only, and what is compiled from it must not be distributed with the program.
+- The program is under the AGPL v3. Files copied from gd-arabic keep their `GPL-3.0-or-later` line.
