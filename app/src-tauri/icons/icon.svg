@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- SPDX-License-Identifier: AGPL-3.0-only -->
+  <!-- A bound dictionary. Arabic books have the spine on the right, and the letter at the end of the word for a
+       dictionary grows out of it. The edges lie on whole pixels from 16 on.
+       After a change run packaging/icons.sh. -->
+  <path fill="#05646b" d="M64 0H448V512H64Z"/>
+  <!-- The joined form of the letter mim in Mujam Naskh Bold (uniFEE2). -->
+  <path fill="#fdf5e6" transform="translate(69.7 272.5) scale(0.56 -0.56)" d="M89 -307Q89 -260 86.5 -202.5Q84 -145 79 -76Q73 -7 70.5 37.5Q68 82 68 102Q68 108 70.5 117.5Q73 127 77 140Q82 153 90 173Q98 193 110 219Q112 223 125 233.5Q138 244 157 258Q176 272 198 287Q220 302 241 314Q283 337 321 351.5Q359 366 387 366Q405 366 418.5 348Q432 330 444 304Q449 291 455 276.5Q461 262 466 247Q477 216 490.5 189Q504 162 520 145Q537 127 561 127Q572 127 572 118V20Q572 9 561 9Q512 9 471 47L458 0Q382 0 322.5 14.5Q263 29 228.5 56.5Q194 84 194 121Q194 156 206 190Q194 183 174.5 169Q155 155 128 135Q136 83 145 28.5Q154 -26 167 -105Q175 -153 181 -189.5Q187 -226 190 -250Q164 -269 139 -283.5Q114 -298 89 -307ZM426 111Q410 144 399.5 181Q389 218 384 260Q356 249 332 235.5Q308 222 288 205.5Q268 189 251 169Q303 126 426 111Z"/>
+  <path fill="#03464c" d="M384 0H448V512H384Z"/>
+</svg>

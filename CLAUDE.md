@@ -47,6 +47,10 @@ To see what real dictionaries give for a word, with a data folder that has `morp
   them into what the web view can load, which differs on Windows.
 - All colours of the window are in `theme.css`, each with a light and a dark value. `set_theme` of Tauri chooses between
   them, or lets them follow the system. `colours.js` fits the colours of a dictionary to the dark theme.
+- `window.rs` opens the window and reads its colours from `theme.css`, so that nothing flashes before the page is there. It
+  also gives GTK's title bar the colours of the toolbar. GTK stays dark with a theme such as Adwaita-dark, so for light
+  colours the window takes the light sister of that theme.
+- The icons are drawn from `app/src-tauri/icons/icon.svg` with `packaging/icons.sh`.
 - WebKitGTK ends the process of the page at some clicks in Arabic text while accessibility is on, and the window stays
   black. `web_process.rs` therefore turns accessibility off on Linux, and loads the page again when that process ends.
 - WebKitGTK ignores the height at which a font places its marks, and the dots of Noto Naskh Arabic are marks. Mujam Naskh is
