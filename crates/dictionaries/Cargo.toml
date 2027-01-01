@@ -1,0 +1,31 @@
+[package]
+name = "dictionaries"
+description = "Reads StarDict, DSL and MDX dictionaries, and looks Arabic words up in all of them"
+license = "AGPL-3.0-only"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+arabic.workspace = true
+dom_query = "0.30.1"
+encoding_rs = "0.8.44"
+flate2 = { version = "1.2.0", default-features = false, features = ["zlib-rs"] }
+fst.workspace = true
+lzokay-native = "0.2.1"
+percent-encoding = "2.3.2"
+ripemd = "0.2.0"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11.0"
+unicode-normalization.workspace = true
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+arabic = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
