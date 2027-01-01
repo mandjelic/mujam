@@ -13,6 +13,7 @@ use std::io::{self, Write};
 use std::ops::Range;
 use std::panic::{RefUnwindSafe, UnwindSafe};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use memmap2::Mmap;
@@ -65,9 +66,15 @@ pub fn u64_at(bytes: &[u8], at: usize) -> usize {
 /// Maps a file that was written with `replace_file`.
 pub fn map(path: &Path) -> io::Result<Mmap> {
     let file = File::open(path)?;
+    #[expect(
+        unsafe_code,
+        reason = "there is no safe way to map a file, and an index is too large to be read"
+    )]
     // SAFETY: the map is only read, and the file does not change under it, because `replace_file`
     // renames a new file over the old one and never writes into it.
-    unsafe { Mmap::map(&file) }
+    unsafe {
+        Mmap::map(&file)
+    }
 }
 
 /// The content of a file that several readers can hold: a map, or bytes in the memory.
@@ -107,13 +114,15 @@ pub fn owned_parts<const N: usize>(
 
 /// Writes the file under another name in the same folder and then renames it. So a lookup sees the
 /// old file or the new one, never a part of it, and after an error the old one is still there. The
-/// folder is made when it is missing.
+/// folder is made when it is missing. Two threads can write the same file: one of the two contents stays.
 pub fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
+    static NUMBER: AtomicU64 = AtomicU64::new(0);
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
     let mut temporary = path.as_os_str().to_owned();
-    temporary.push(format!(".{}.tmp", std::process::id()));
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    temporary.push(format!(".{}.{number}.tmp", std::process::id()));
     let written = File::create(&temporary)
         .and_then(|mut file| {
             file.write_all(content)?;
@@ -197,6 +206,22 @@ mod tests {
         assert_eq!(bytes.len(), 1);
         push_number(&mut bytes, 128);
         assert_eq!(bytes.len(), 3);
+    }
+
+    #[test]
+    fn two_threads_can_write_the_same_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("file");
+        let contents = [vec![b'a'; 100_000], vec![b'b'; 200_000]];
+        for _ in 0..20 {
+            std::thread::scope(|scope| {
+                for content in &contents {
+                    scope.spawn(|| replace_file(&path, content).unwrap());
+                }
+            });
+            assert!(contents.contains(&fs::read(&path).unwrap()));
+        }
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 
     #[test]

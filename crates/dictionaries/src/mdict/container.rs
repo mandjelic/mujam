@@ -24,6 +24,7 @@ use ripemd::{Digest, Ripemd128};
 
 use crate::data::{cannot_read, read_range, MAX_PIECE, MAX_UNPACKED};
 use crate::encoding::decode;
+use crate::index::MAX_NAMES;
 use crate::reader::Place;
 
 /// A block may not be larger than this when it is unpacked. Real ones have less than a megabyte.
@@ -116,6 +117,7 @@ impl Container {
         file.at += 4;
         let version = attributes.get("GeneratedByEngineVersion");
         let version = version.and_then(|version| version.trim().parse::<f32>().ok());
+        let version = version.filter(|version| version.is_finite());
         let version = version.ok_or_else(damaged)?;
         if version >= 3.0 {
             let path = path.display();
@@ -186,6 +188,9 @@ impl Container {
             let Some([_, _, list_length, _]) = four(&mut head) else {
                 return Ok(None);
             };
+            if list_length > MAX_BLOCK as u64 {
+                return Ok(None);
+            }
             file.bytes(list_length as usize)?
         };
         let Some(blocks) = self.key_blocks(&list, file.at) else {
@@ -278,6 +283,9 @@ impl Container {
     }
 
     fn unpacked(&self, block: &Block) -> Result<Vec<u8>, String> {
+        if block.packed > MAX_BLOCK {
+            return Err(cannot_unpack(&self.path, "a block is too long"));
+        }
         let packed = read_range(&self.path, block.at, block.packed)
             .map_err(|error| cannot_read(&self.path, &error))?;
         let content = unpacked(&packed, block.unpacked.min(MAX_BLOCK))
@@ -306,6 +314,9 @@ impl Container {
                     .map_or(rest.rest.len(), |units| units * zero);
                 let key = rest.bytes(length).unwrap_or_default();
                 rest.bytes(zero);
+                if keys.len() == MAX_NAMES {
+                    return Err(cannot_unpack(&self.path, "it has too many keys"));
+                }
                 keys.push((decode(key, self.encoding), start));
             }
         }
@@ -317,7 +328,8 @@ impl Container {
         let with_place = keys.into_iter().map(|(key, start)| {
             let next = starts.partition_point(|&other| other <= start);
             let end = starts.get(next).copied().unwrap_or(start);
-            let length = (end - start) as u32;
+            // A length that does not fit is too long in any case, and `record` says so.
+            let length = u32::try_from(end - start).unwrap_or(u32::MAX);
             (key, Place { start, length })
         });
         Ok(with_place.collect())

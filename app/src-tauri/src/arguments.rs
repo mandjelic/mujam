@@ -77,6 +77,10 @@ pub fn start_again(sentence: Option<&str>) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
+        #[expect(
+            unsafe_code,
+            reason = "there is no safe way to start a program in a session of its own"
+        )]
         // SAFETY: between fork and exec only `setsid` is called, which is safe there.
         unsafe {
             command.pre_exec(|| {

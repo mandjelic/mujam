@@ -7,6 +7,9 @@
 //! word class in a certain colour, or with the root in brackets. The layouts of the dictionaries that are
 //! known are described here. An article in an unknown layout counts by its headword alone.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use arabic::text::{
     is_arabic_letter, is_invisible, is_mark, is_tatweel, only_word, tokenize, twin_key, TokenKind,
 };
@@ -68,7 +71,7 @@ pub struct Wanted {
 #[derive(Debug)]
 pub struct Section {
     /// The stylesheets of the article when `html` is only a part of it.
-    pub styles: String,
+    pub styles: Arc<str>,
     pub html: String,
     /// The headword with the vowel marks that the article gives it.
     heading: String,
@@ -110,7 +113,7 @@ pub fn sections(
             class,
             root,
             heading: heading.unwrap_or_else(|| headword.to_string()),
-            styles: String::new(),
+            styles: Arc::default(),
             html: html::inner(document),
             is_dsl,
         });
@@ -206,12 +209,17 @@ fn modern(document: &Document) -> Vec<Section> {
         .iter()
         .map(|style| style.html().to_string())
         .collect();
+    let styles: Arc<str> = styles.into();
+    // An entry has one heading. Another one in it would give the whole entry once more.
+    let mut seen = HashSet::new();
+    let entries = headings.nodes().iter().filter_map(|heading| {
+        let entry = heading.parent().filter(|parent| parent.has_name("div"))?;
+        seen.insert(entry.id).then_some((heading, entry))
+    });
+    let entries: Vec<_> = entries.collect();
     let mut sections = Vec::new();
     // From the last to the first, so that an inner entry is out before the one around it is read.
-    for heading in headings.nodes().iter().rev() {
-        let Some(entry) = heading.parent().filter(|parent| parent.has_name("div")) else {
-            continue;
-        };
+    for (heading, entry) in entries.into_iter().rev() {
         let text = entry.text();
         let root = text
             .trim_start()
@@ -235,7 +243,7 @@ fn modern(document: &Document) -> Vec<Section> {
             .into_iter()
             .find(|token| token.kind == TokenKind::Word);
         sections.push(Section {
-            styles: styles.clone(),
+            styles: Arc::clone(&styles),
             html: entry.html().to_string(),
             heading: word.map(|word| word.text.to_string()).unwrap_or_default(),
             class,
@@ -546,6 +554,17 @@ mod tests {
             ..wanted("كَتَب", Class::Verb)
         };
         assert_eq!(best_of(&articles, false, &other_root), [true, true]);
+    }
+
+    #[test]
+    fn an_entry_with_many_headings_comes_once() {
+        let html = format!(
+            "<div>{}</div>",
+            "<font id=\"md\">كِتاب</font> [مفرد] ".repeat(100)
+        );
+        let book = wanted("كِتاب", Class::Noun);
+        let found = sections(&html::clean(&html, "id"), "كتب", false, &book);
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

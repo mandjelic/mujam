@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 
 use encoding_rs::{UTF_16LE, UTF_8};
 
+use crate::data::MAX_HTML;
 use crate::encoding::decode;
 use crate::files::Files;
-use crate::reader::{sibling, Article, Place, Reader};
+use crate::reader::{sibling, Article, Each, Place, Reader};
 use container::Container;
 
 /// What an article consists of when it is that of another headword.
@@ -52,31 +53,39 @@ impl Mdict {
     }
 
     /// Puts the styles in the place of their signs.
-    fn styled(&self, text: &str) -> String {
-        if self.styles.is_empty() {
-            return text.to_string();
-        }
-        let mut html = String::new();
-        let mut end = "";
-        let mut rest = text;
-        while let Some((before, behind)) = rest.split_once('`') {
-            let sign = behind.split_once('`').filter(|(number, _)| {
-                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-            });
-            html.push_str(before);
-            let Some((number, behind)) = sign else {
-                html.push('`');
-                rest = behind;
-                continue;
-            };
-            html.push_str(end);
-            let style = self.styles.get(number);
-            html.push_str(style.map_or("", |[start, _]| start));
-            end = style.map_or("", |[_, end]| end);
-            rest = behind;
-        }
-        html + rest + end
+    fn styled(&self, text: &str) -> Result<String, String> {
+        styled(&self.styles, text)
     }
+}
+
+/// The same with these styles. It is an error when the article becomes too long.
+fn styled(styles: &HashMap<String, [String; 2]>, text: &str) -> Result<String, String> {
+    if styles.is_empty() {
+        return Ok(text.to_string());
+    }
+    let mut html = String::new();
+    let mut end = "";
+    let mut rest = text;
+    while let Some((before, behind)) = rest.split_once('`') {
+        let sign = behind.split_once('`').filter(|(number, _)| {
+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+        });
+        html.push_str(before);
+        let Some((number, behind)) = sign else {
+            html.push('`');
+            rest = behind;
+            continue;
+        };
+        html.push_str(end);
+        let style = styles.get(number);
+        html.push_str(style.map_or("", |[start, _]| start));
+        end = style.map_or("", |[_, end]| end);
+        rest = behind;
+        if html.len() > MAX_HTML {
+            return Err("an article is too long".to_string());
+        }
+    }
+    Ok(html + rest + end)
 }
 
 /// The files with pictures and sounds of the dictionary at this path.
@@ -105,9 +114,9 @@ impl Reader for Mdict {
         self.name.clone()
     }
 
-    fn headwords(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+    fn headwords(&self, each: &mut Each) -> Result<(), String> {
         for (key, place) in self.articles.keys()? {
-            each(key.trim(), place);
+            each(key.trim(), place)?;
         }
         Ok(())
     }
@@ -128,15 +137,19 @@ impl Reader for Mdict {
         let text = text.trim_matches(|c: char| c == '\0' || c.is_whitespace());
         Ok(match text.strip_prefix(LINK) {
             Some(target) => Article::Link(target.trim().to_string()),
-            None => Article::Html(self.styled(text)),
+            None => Article::Html(self.styled(text)?),
         })
     }
 
-    fn files(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+    fn files(&self, each: &mut Each) -> Result<(), String> {
         for (number, file) in self.files.iter().enumerate() {
             for (name, place) in file.keys()? {
+                // A damaged file can name a place that would be one in the next file.
+                if place.start >= FILE_SIZE {
+                    return Err("the list of pictures and sounds is damaged".to_string());
+                }
                 let start = place.start + number as u64 * FILE_SIZE;
-                each(&name, Place { start, ..place });
+                each(&name, Place { start, ..place })?;
             }
         }
         Ok(())
@@ -151,5 +164,17 @@ impl Reader for Mdict {
 
     fn file_beside(&self, name: &str) -> Option<Vec<u8>> {
         self.beside.read(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn styles_do_not_make_an_article_endless() {
+        let styles = styles_of(&format!("1\n<i>\n</i>\n2\n{}\n", "a".repeat(1 << 20)));
+        assert_eq!(styled(&styles, "`1`a`3`b`").unwrap(), "<i>a</i>b`");
+        assert!(styled(&styles, &"`2`".repeat(1000)).is_err());
     }
 }

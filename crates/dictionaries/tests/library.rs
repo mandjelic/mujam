@@ -381,3 +381,15 @@ fn files_of_a_dictionary_are_found() {
     assert_eq!(resource("../../data/library.json"), None);
     assert_eq!(library.resource("other", "c.png"), None);
 }
+
+#[cfg(unix)]
+#[test]
+fn what_is_no_ordinary_file_is_no_dictionary() {
+    let place = Place::new();
+    place.dsl("a.dsl", "A", "كتب\n\ta\n");
+    // A socket stands for a pipe here: nobody can open it as a file.
+    let _socket = std::os::unix::net::UnixListener::bind(place.books().join("b.dsl")).unwrap();
+    let library = Library::open(&place.data()).unwrap();
+    library.scan(&[place.books()], &|_| {}).unwrap();
+    assert_eq!(names(&library), ["A"]);
+}

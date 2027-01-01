@@ -12,6 +12,7 @@
 //! The window does not let an article run scripts anyway. They are taken out here as well, so that a card
 //! made out of the article has none either.
 
+use arabic::text::html_escape;
 use dom_query::{Document, NodeRef};
 
 use crate::reader::{decoded, encoded};
@@ -31,9 +32,29 @@ const SOUNDS: [&str; 9] = [
     ".aac", ".flac", ".m4a", ".mp3", ".oga", ".ogg", ".opus", ".spx", ".wav",
 ];
 
-/// Reads an article of the dictionary with this id.
+/// The attributes of a drawing that can hold `url(…)`, as a stylesheet can.
+const STYLES: [&str; 11] = [
+    "clip-path",
+    "cursor",
+    "fill",
+    "filter",
+    "marker",
+    "marker-end",
+    "marker-mid",
+    "marker-start",
+    "mask",
+    "stroke",
+    "style",
+];
+
+/// Reads an article of the dictionary with this id. One that the parser cannot read in a reasonable time is
+/// shown as plain text, with its tags.
 pub fn clean(html: &str, id: &str) -> Document {
-    let document = Document::fragment(html);
+    let document = if is_too_nested(html) {
+        Document::fragment(format!("<p>{}</p>", html_escape(html)))
+    } else {
+        Document::fragment(html)
+    };
     for node in document.root().descendants() {
         if !node.is_element() {
             continue;
@@ -54,7 +75,9 @@ pub fn clean(html: &str, id: &str) -> Document {
         for attribute in node.attrs() {
             let key: &str = attribute.name.local.as_ref();
             let value: &str = &attribute.value;
-            let new = if key.starts_with("on") || ["ping", "srcdoc", "srcset"].contains(&key) {
+            let new = if key.starts_with("on")
+                || ["imagesrcset", "ping", "srcdoc", "srcset"].contains(&key)
+            {
                 None
             } else if key == "href" && ["a", "area"].contains(&name) {
                 link_address(value, id)
@@ -63,7 +86,7 @@ pub fn clean(html: &str, id: &str) -> Document {
                 continue;
             } else if key == "href" || SOURCES.contains(&key) {
                 file_address(value, id)
-            } else if key == "style" {
+            } else if STYLES.contains(&key) {
                 Some(css_addresses(value, id))
             } else {
                 continue;
@@ -158,34 +181,184 @@ fn file_address(address: &str, id: &str) -> Option<String> {
     }
 }
 
-/// The same for every `url(…)` in a stylesheet.
+/// The same for every `url(…)` and `@import "…"` in a stylesheet.
 pub fn css_addresses(css: &str, id: &str) -> String {
     let mut new = String::new();
-    let mut rest = css;
-    let next = |css: &str| {
-        let mut windows = css.as_bytes().windows(4);
-        windows.position(|start| start.eq_ignore_ascii_case(b"url("))
-    };
-    while let Some(at) = next(rest) {
-        let behind = rest[at + 4..].trim_start();
-        let (address, after) = match behind.chars().next() {
-            // A bracket between quotation marks belongs to the address.
-            Some(quote @ ('"' | '\'')) => {
-                let (address, after) = behind[1..].split_once(quote).unwrap_or((&behind[1..], ""));
-                (
-                    address,
-                    after.split_once(')').map_or("", |(_, after)| after),
-                )
-            }
-            _ => behind.split_once(')').unwrap_or((behind, "")),
+    // What is before `start` is in `new`.
+    let (mut start, mut at) = (0, 0);
+    while let Some(byte) = css.as_bytes().get(at) {
+        // Everything that is looked for begins with one of these, and no other character has them in it.
+        let found = match byte {
+            b'u' | b'U' | b'@' | b'\\' => address_in_css(&css[at..]),
+            _ => None,
         };
-        let address = file_address(address, id).unwrap_or_default();
-        new.push_str(&rest[..at]);
+        let Some((before, address, behind)) = found else {
+            at += 1;
+            continue;
+        };
+        let address = match address.trim().strip_prefix('#') {
+            // A part of the same drawing.
+            Some(part) => format!("#{}", encoded(&decoded(part))),
+            None => file_address(&address, id).unwrap_or_default(),
+        };
         // Every sign that could end the string is encoded, or it is a `data:` address with none.
-        new.push_str(&format!("url(\"{}\")", address.replace('"', "%22")));
-        rest = after;
+        let address = address.replace('"', "%22").replace('\\', "%5C");
+        let address = address.replace(['\n', '\r', '\u{C}'], "");
+        new.push_str(&css[start..at]);
+        new.push_str(&format!("{before}url(\"{address}\")"));
+        at = css.len() - behind.len();
+        start = at;
     }
-    new + rest
+    new + &css[start..]
+}
+
+/// The address in the `url(…)` or `@import "…"` that begins here. In front of it is what the new address
+/// needs before it, and behind it the rest of the stylesheet.
+fn address_in_css(css: &str) -> Option<(&'static str, String, &str)> {
+    if let Some(mut behind) = keyword(css, "@import") {
+        behind = behind.trim_start();
+        while let Some(comment) = behind.strip_prefix("/*") {
+            // Without an end, the whole rest is a comment.
+            behind = comment.split_once("*/").map_or("", |(_, rest)| rest);
+            behind = behind.trim_start();
+            if behind.is_empty() {
+                return Some(("", String::new(), ""));
+            }
+        }
+        // One with `url(…)` is found when that is reached.
+        let (address, behind) = string(behind)?;
+        return Some(("@import ", address, behind));
+    }
+    let behind = keyword(css, "url")?.strip_prefix('(')?.trim_start();
+    let (address, behind) = match string(behind) {
+        // A bracket between quotation marks belongs to the address.
+        Some((address, behind)) => (address, behind.split_once(')').map_or("", |(_, rest)| rest)),
+        None => {
+            let (address, behind) = behind.split_once(')').unwrap_or((behind, ""));
+            (address.to_string(), behind)
+        }
+    };
+    Some(("", address, behind))
+}
+
+/// What stands behind this word when the stylesheet begins with it. Every letter of a word can also be
+/// written as `\` with its number, and capitals do not count.
+fn keyword<'a>(css: &'a str, word: &str) -> Option<&'a str> {
+    let mut rest = css;
+    for wanted in word.chars() {
+        let (letter, behind) = match rest.strip_prefix('\\') {
+            Some(behind) => {
+                let digits = behind.bytes().take(6);
+                let digits = digits.take_while(u8::is_ascii_hexdigit).count();
+                let (number, behind) = behind.split_at(digits);
+                match u32::from_str_radix(number, 16) {
+                    Ok(number) => {
+                        // One space ends the number.
+                        let end = ["\r\n", " ", "\t", "\n", "\r", "\u{C}"];
+                        let end = end.iter().find_map(|end| behind.strip_prefix(end));
+                        (char::from_u32(number)?, end.unwrap_or(behind))
+                    }
+                    Err(_) => first(behind)?,
+                }
+            }
+            None => first(rest)?,
+        };
+        if !letter.eq_ignore_ascii_case(&wanted) {
+            return None;
+        }
+        rest = behind;
+    }
+    Some(rest)
+}
+
+fn first(text: &str) -> Option<(char, &str)> {
+    let mut chars = text.chars();
+    Some((chars.next()?, chars.as_str()))
+}
+
+/// The text between quotation marks that begins here, and what stands behind it.
+fn string(css: &str) -> Option<(String, &str)> {
+    let (quote, rest) = first(css).filter(|(quote, _)| ['"', '\''].contains(quote))?;
+    let mut text = String::new();
+    let mut chars = rest.chars();
+    while let Some(c) = chars.next() {
+        if c == quote {
+            break;
+        }
+        if c != '\\' {
+            text.push(c);
+            continue;
+        }
+        match first(chars.as_str()) {
+            Some((next @ ('"' | '\''), behind)) => {
+                text.push(next);
+                chars = behind.chars();
+            }
+            // Some write the paths of Windows here, so it stays in front of everything else.
+            _ => text.push(c),
+        }
+    }
+    Some((text, chars.as_str()))
+}
+
+/// How much work the nesting of an article may make: the sum, over all tags, of the elements that are open
+/// there. The parser goes through the open elements again and again, and it opens some of them anew in every
+/// paragraph. A dictionary with half a megabyte of `<div>` without an end would take a minute, and one with
+/// the right mixture all memory. A real article of a megabyte stays far below this.
+const MAX_NESTING: usize = 5_000_000;
+
+/// Elements without an end, or with one that is often left out. They do not lie in each other.
+const FLAT: [&str; 27] = [
+    "area", "base", "br", "col", "dd", "dt", "embed", "hr", "img", "input", "li", "link", "meta",
+    "optgroup", "option", "p", "param", "rp", "rt", "source", "tbody", "td", "tfoot", "th",
+    "thead", "tr", "wbr",
+];
+
+/// Elements that stay open until their own end, also when the one around them has ended.
+const FORMATTING: [&str; 14] = [
+    "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
+];
+
+/// Whether the parser would take too long for an article. This only estimates what it will do.
+fn is_too_nested(html: &str) -> bool {
+    let mut open: Vec<&str> = Vec::new();
+    let mut formatting: Vec<&str> = Vec::new();
+    let mut work = 0;
+    for tag in html.split('<').skip(1) {
+        let (is_end, tag) = match tag.strip_prefix('/') {
+            Some(tag) => (true, tag),
+            None => (false, tag),
+        };
+        if !tag.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        work += open.len() + formatting.len();
+        if work > MAX_NESTING {
+            return true;
+        }
+        let end = tag.find(|c: char| c.is_ascii_whitespace() || "/>".contains(c));
+        let name = &tag[..end.unwrap_or(tag.len())];
+        let is = |other: &&str| other.eq_ignore_ascii_case(name);
+        if FLAT.iter().any(is) {
+            continue;
+        }
+        let is_formatting = FORMATTING.iter().any(is);
+        let list = if is_formatting {
+            &mut formatting
+        } else {
+            &mut open
+        };
+        if !is_end {
+            list.push(name);
+        } else if let Some(at) = list.iter().rposition(is) {
+            if is_formatting {
+                list.remove(at);
+            } else {
+                list.truncate(at);
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -264,6 +437,37 @@ mod tests {
     }
 
     #[test]
+    fn a_drawing_loads_nothing_from_the_internet() {
+        assert_eq!(
+            cleaned("<svg><path fill=\"url(http://a.b/c#d)\" stroke=\"url(#e)\" mask=\"none\"/></svg>"),
+            "<svg><path fill=\"url(&quot;&quot;)\" stroke=\"url(&quot;#e&quot;)\" mask=\"none\"></path></svg>"
+        );
+        let html = "<link rel=\"preload\" as=\"image\" imagesrcset=\"http://a.b/c 1x\">";
+        assert!(!cleaned(html).contains("a.b"));
+    }
+
+    #[test]
+    fn an_article_with_endless_nesting_is_shown_as_text() {
+        // Without the limit, this takes minutes.
+        for html in [
+            "<div>".repeat(100_000),
+            "<p><font>".repeat(50_000),
+            "<DIV></p>".repeat(50_000),
+        ] {
+            assert!(cleaned(&html).starts_with("<p>&lt;"));
+        }
+        // Many tags are no problem, and neither is a sloppy article.
+        for html in [
+            "<div><b>a</b><br></div>".repeat(50_000),
+            "<p>a<li>b".repeat(50_000),
+            "<div><span>a</div>".repeat(50_000),
+            "<div>".repeat(1000),
+        ] {
+            assert!(!is_too_nested(&html));
+        }
+    }
+
+    #[test]
     fn every_address_in_a_stylesheet_is_found() {
         for (css, expected) in [
             ("a{b:url(c.png)}", "a{b:url(\"mujam://res/id/c.png\")}"),
@@ -278,6 +482,27 @@ mod tests {
             ("url(https://example.org/a)", "url(\"\")"),
             ("url('a", "url(\"mujam://res/id/a\")"),
             ("كتاب url(", "كتاب url(\"\")"),
+            // A letter can be written as a number.
+            ("u\\72 l(http://a.b/c)", "url(\"\")"),
+            ("\\000075\\R\\6c(c.png)", "url(\"mujam://res/id/c.png\")"),
+            ("a{content:\"\\201C\"}", "a{content:\"\\201C\"}"),
+            (
+                "@import 'a.css' print;",
+                "@import url(\"mujam://res/id/a.css\") print;",
+            ),
+            ("@IMPORT/**/\"http://a.b/c\";", "@import url(\"\");"),
+            (
+                "@import url(a.css);",
+                "@import url(\"mujam://res/id/a.css\");",
+            ),
+            ("@import/*", "url(\"\")"),
+            ("fill:url(#a)", "fill:url(\"#a\")"),
+            (
+                "url(\"data:a\\\"b\\\") c\") d",
+                "url(\"data:a%22b%22) c\") d",
+            ),
+            ("url(data:a\\)", "url(\"data:a%5C\")"),
+            ("url('img\\a.png')", "url(\"mujam://res/id/img/a.png\")"),
         ] {
             assert_eq!(css_addresses(css, "id"), expected, "{css}");
         }

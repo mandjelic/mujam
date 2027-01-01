@@ -13,6 +13,7 @@ use arabic::text::{html_escape, is_mark, skeleton};
 use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::data::MAX_HTML;
 use crate::fit::{self, Class, Section, Wanted};
 use crate::format::Format;
 use crate::html;
@@ -258,7 +259,7 @@ fn of_dictionary(
             entries.push(Entry {
                 dictionary: dictionary.id.clone(),
                 headword: from.headword.clone(),
-                html: first.styles.clone() + &html,
+                html: first.styles.to_string() + &html,
                 matches,
                 of_root: from.of_root,
             });
@@ -286,6 +287,7 @@ fn articles(
     seen: &mut HashSet<Place>,
 ) -> Result<Vec<(String, String)>, String> {
     let mut articles = Vec::new();
+    let mut length = 0;
     let mut names = vec![headword.to_string()];
     for _ in 0..=LINKS {
         let mut linked = Vec::new();
@@ -296,6 +298,10 @@ fn articles(
                 }
                 match reader.article(place, name)? {
                     Article::Html(html) => {
+                        length += html.len();
+                        if length > MAX_HTML {
+                            return Err(format!("the articles of {headword} are too long"));
+                        }
                         let says_more = name.contains(is_mark) && !headword.contains(is_mark);
                         let is_same = skeleton(name) == skeleton(headword);
                         let heading = if says_more && is_same { name } else { headword };

@@ -32,6 +32,32 @@ use crate::files;
 use crate::format::Format;
 use crate::reader::{Place, Reader};
 
+/// More headwords or files than this are not taken into an index. They are in memory at the same time, and a
+/// small file can hold very many of them when it is unpacked. The largest real dictionaries have some
+/// millions.
+pub const MAX_NAMES: usize = 1 << 24;
+
+/// All headwords together may not have more bytes than this, and neither may the names of the files.
+const MAX_NAME_BYTES: usize = 1 << 30;
+
+/// Counts the names that go into an index.
+#[derive(Default)]
+struct Size {
+    names: usize,
+    bytes: usize,
+}
+
+impl Size {
+    fn add(&mut self, name: &str) -> Result<(), String> {
+        self.names += 1;
+        self.bytes += name.len();
+        if self.names > MAX_NAMES || self.bytes > MAX_NAME_BYTES {
+            return Err("a dictionary has too many headwords or files".to_string());
+        }
+        Ok(())
+    }
+}
+
 /// To be changed whenever `build` writes something else for the same dictionary.
 const MAGIC: &[u8; 8] = b"MUJMAR02";
 const OTHER_VERSION: &str = "the index was built by another version of Mujam";
@@ -104,20 +130,26 @@ impl Paths {
 /// Reads a whole dictionary and writes its index.
 pub fn build(reader: &dyn Reader, sources: Vec<Source>, paths: &Paths) -> Result<(), String> {
     let mut entries: Vec<(String, String, Place)> = Vec::new();
+    let mut size = Size::default();
     reader.headwords(&mut |headword, place| {
+        size.add(headword)?;
         let headword: String = headword.trim().nfc().collect();
         let key = key(&headword);
         if !key.is_empty() {
             entries.push((key, headword, place));
         }
+        Ok(())
     })?;
     // Places after each other in the dictionary stay in this order, because it can mean something: the
     // first article of a word is often the most important one.
     entries.sort_unstable();
     entries.dedup();
     let mut places: Vec<(String, Place)> = Vec::new();
+    let mut size = Size::default();
     reader.files(&mut |name, place| {
+        size.add(name)?;
         places.extend(files::key(name).map(|key| (key, place)));
+        Ok(())
     })?;
     places.sort();
     places.dedup_by(|a, b| a.0 == b.0);
@@ -272,14 +304,14 @@ impl Index {
 fn place(bytes: &mut container::Reader) -> Option<Place> {
     Some(Place {
         start: bytes.number()?,
-        length: bytes.number()? as u32,
+        length: u32::try_from(bytes.number()?).ok()?,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reader::Article;
+    use crate::reader::{Article, Each};
 
     struct Sample;
 
@@ -292,7 +324,7 @@ mod tests {
             "قاموس".to_string()
         }
 
-        fn headwords(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
+        fn headwords(&self, each: &mut Each) -> Result<(), String> {
             for (headword, start) in [
                 ("كِتَاب", 300),
                 ("كتاب", 200),
@@ -302,7 +334,7 @@ mod tests {
                 ("Book", 1 << 48),
                 ("", 2),
             ] {
-                each(headword, at(start));
+                each(headword, at(start))?;
             }
             Ok(())
         }
@@ -311,9 +343,8 @@ mod tests {
             Err("not asked".to_string())
         }
 
-        fn files(&self, each: &mut dyn FnMut(&str, Place)) -> Result<(), String> {
-            each("\\Img\\A.png", at(5));
-            Ok(())
+        fn files(&self, each: &mut Each) -> Result<(), String> {
+            each("\\Img\\A.png", at(5))
         }
 
         fn file_beside(&self, _: &str) -> Option<Vec<u8>> {
@@ -364,5 +395,21 @@ mod tests {
         assert_eq!(Index::open(&paths).err().unwrap(), DAMAGED);
         fs::write(&paths.articles, [b"MUJMAR00", &content[8..]].concat()).unwrap();
         assert_eq!(Index::open(&paths).err().unwrap(), OTHER_VERSION);
+    }
+
+    #[test]
+    fn an_index_has_a_largest_size() {
+        let mut size = Size {
+            names: MAX_NAMES - 1,
+            bytes: 0,
+        };
+        assert!(size.add("a").is_ok());
+        assert!(size.add("a").is_err());
+        let mut size = Size {
+            names: 0,
+            bytes: MAX_NAME_BYTES - 1,
+        };
+        assert!(size.add("a").is_ok());
+        assert!(size.add("a").is_err());
     }
 }

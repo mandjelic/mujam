@@ -18,3 +18,8 @@ cargo run --release -p mujam --features custom-protocol
 ```
 
 Mujam takes over from [gd-arabic](https://github.com/mandjelic/gd-arabic), which does the same inside GoldenDict.
+
+## Credits
+
+[mpvacious](https://github.com/Ajatt-Tools/mpvacious), which puts the voice and picture of a video on a card, was
+created by [Tatsumoto](https://github.com/tatsumoto-ren) ([website](https://tatsumoto.neocities.org/)). Thank you!
