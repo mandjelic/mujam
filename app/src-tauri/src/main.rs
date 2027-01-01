@@ -56,6 +56,7 @@ fn main() -> ExitCode {
 
 fn run(sentence: Option<String>) -> Result<(), String> {
     let state = State::open(sentence)?;
+    let readers = resources::Readers::start();
     tauri::Builder::default()
         // This comes first, so that a second start ends before it opens anything.
         .plugin(tauri_plugin_single_instance::init(|app, words, _folder| {
@@ -84,16 +85,12 @@ fn run(sentence: Option<String>) -> Result<(), String> {
             commands::scan_at_start(app.handle().clone());
             Ok(())
         })
-        .register_asynchronous_uri_scheme_protocol("mujam", |context, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("mujam", move |context, request, responder| {
             let app = context.app_handle().clone();
-            // Not a thread for each: an entry can have thousands of pictures. This has a largest number of
-            // threads, and the rest waits.
-            tauri::async_runtime::spawn_blocking(move || {
-                responder.respond(resources::answer(
-                    &app.state::<State>(),
-                    request.uri().path(),
-                ));
-            });
+            readers.read(
+                move || resources::answer(&app.state::<State>(), request.uri().path()),
+                move |response| responder.respond(response),
+            );
         })
         .invoke_handler(tauri::generate_handler![
             commands::status,

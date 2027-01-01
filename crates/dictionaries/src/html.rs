@@ -12,18 +12,45 @@
 //! The window does not let an article run scripts anyway. They are taken out here as well, so that a card
 //! made out of the article has none either.
 
+use std::time::{Duration, Instant};
+
 use arabic::text::html_escape;
 use dom_query::{Document, NodeRef};
+use html5ever::tendril::TendrilSink;
+use html5ever::tree_builder::TreeBuilderOpts;
+use html5ever::{local_name, ns, ParseOpts, QualName};
 
 use crate::reader::{decoded, encoded};
 
 /// Elements that are no text. They would run something, load something or change the whole page. What is in
 /// a `template` is no part of the document, so it would not be cleaned, and `animate` and `set` give a link
-/// in a drawing another address later.
-const REMOVED: [&str; 16] = [
-    "animate", "applet", "base", "button", "embed", "form", "frame", "frameset", "iframe", "input",
-    "meta", "noscript", "object", "script", "set", "template",
+/// in a drawing another address later. The text of the last four is written out as it is, so that the browser
+/// could find elements in it.
+const REMOVED: [&str; 20] = [
+    "animate",
+    "applet",
+    "base",
+    "button",
+    "embed",
+    "form",
+    "frame",
+    "frameset",
+    "iframe",
+    "input",
+    "meta",
+    "noscript",
+    "object",
+    "script",
+    "set",
+    "template",
+    "noembed",
+    "noframes",
+    "plaintext",
+    "xmp",
 ];
+
+/// Elements that have only text in HTML. In a drawing they can have others.
+const ONLY_TEXT: [&str; 3] = ["style", "textarea", "title"];
 
 /// The attributes that name a file.
 const SOURCES: [&str; 4] = ["src", "poster", "background", "data"];
@@ -50,12 +77,13 @@ const STYLES: [&str; 11] = [
 /// Reads an article of the dictionary with this id. One that the parser cannot read in a reasonable time is
 /// shown as plain text, with its tags.
 pub fn clean(html: &str, id: &str) -> Document {
-    let document = if is_too_nested(html) {
-        Document::fragment(format!("<p>{}</p>", html_escape(html)))
-    } else {
-        Document::fragment(html)
-    };
+    let document = parsed(html, PARSE_TIME)
+        .unwrap_or_else(|| Document::fragment(format!("<p>{}</p>", html_escape(html))));
     for node in document.root().descendants() {
+        if node.is_comment() {
+            node.remove_from_parent();
+            continue;
+        }
         if !node.is_element() {
             continue;
         }
@@ -65,18 +93,27 @@ pub fn clean(html: &str, id: &str) -> Document {
             node.remove_from_parent();
             continue;
         }
-        if name == "style" {
-            let css = node.text();
-            let new = css_addresses(&css, id);
-            if *new != *css {
+        if ONLY_TEXT.contains(&name) {
+            // The browser reads the article once more and can take such an element for one of the other
+            // kind, as in `<math><mtext><table><mglyph><style>`. So nothing in it may look like a tag.
+            let text = node.text();
+            let new = if name == "style" {
+                without_tags(&css_addresses(&text, id))
+            } else {
+                text.to_string()
+            };
+            if *new != *text || !node.element_children().is_empty() {
                 node.set_text(new);
             }
         }
         for attribute in node.attrs() {
             let key: &str = attribute.name.local.as_ref();
             let value: &str = &attribute.value;
+            // `<img name="body">` would stand for `document.body` in the page.
+            let is_bad_name = key == "name" && !["a", "map"].contains(&name);
             let new = if key.starts_with("on")
                 || ["imagesrcset", "ping", "srcdoc", "srcset"].contains(&key)
+                || is_bad_name
             {
                 None
             } else if key == "href" && ["a", "area"].contains(&name) {
@@ -179,6 +216,20 @@ fn file_address(address: &str, id: &str) -> Option<String> {
             _ => None,
         },
     }
+}
+
+/// A stylesheet with the same meaning in which nothing looks like a tag or a comment of HTML.
+fn without_tags(css: &str) -> String {
+    let css = css.replace("<!--", "").replace("-->", "");
+    let mut new = String::new();
+    let mut rest = css.as_str();
+    while let Some((before, behind)) = rest.split_once('<') {
+        new.push_str(before);
+        let is_tag = behind.starts_with(|c: char| c.is_ascii_alphabetic() || "/!?".contains(c));
+        new.push_str(if is_tag { "\\3C " } else { "<" });
+        rest = behind;
+    }
+    new + rest
 }
 
 /// The same for every `url(…)` and `@import "…"` in a stylesheet.
@@ -301,64 +352,42 @@ fn string(css: &str) -> Option<(String, &str)> {
     Some((text, chars.as_str()))
 }
 
-/// How much work the nesting of an article may make: the sum, over all tags, of the elements that are open
-/// there. The parser goes through the open elements again and again, and it opens some of them anew in every
-/// paragraph. A dictionary with half a megabyte of `<div>` without an end would take a minute, and one with
-/// the right mixture all memory. A real article of a megabyte stays far below this.
-const MAX_NESTING: usize = 5_000_000;
+/// The parser may take this long for an article. It goes through the open elements again and again, and it
+/// opens some of them anew in every paragraph. So half a megabyte of `<div>` without an end would take minutes,
+/// and the right mixture all memory. A real article takes some milliseconds.
+const PARSE_TIME: Duration = Duration::from_secs(3);
 
-/// Elements without an end, or with one that is often left out. They do not lie in each other.
-const FLAT: [&str; 27] = [
-    "area", "base", "br", "col", "dd", "dt", "embed", "hr", "img", "input", "li", "link", "meta",
-    "optgroup", "option", "p", "param", "rp", "rt", "source", "tbody", "td", "tfoot", "th",
-    "thead", "tr", "wbr",
-];
+/// An article may not have more elements and pieces of text than this.
+const MAX_NODES: usize = 1_000_000;
 
-/// Elements that stay open until their own end, also when the one around them has ended.
-const FORMATTING: [&str; 14] = [
-    "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
-];
+/// The parser gets so many bytes at a time, and the limits are looked at in between.
+const PIECE: usize = 512;
 
-/// Whether the parser would take too long for an article. This only estimates what it will do.
-fn is_too_nested(html: &str) -> bool {
-    let mut open: Vec<&str> = Vec::new();
-    let mut formatting: Vec<&str> = Vec::new();
-    let mut work = 0;
-    for tag in html.split('<').skip(1) {
-        let (is_end, tag) = match tag.strip_prefix('/') {
-            Some(tag) => (true, tag),
-            None => (false, tag),
-        };
-        if !tag.starts_with(|c: char| c.is_ascii_alphabetic()) {
-            continue;
-        }
-        work += open.len() + formatting.len();
-        if work > MAX_NESTING {
-            return true;
-        }
-        let end = tag.find(|c: char| c.is_ascii_whitespace() || "/>".contains(c));
-        let name = &tag[..end.unwrap_or(tag.len())];
-        let is = |other: &&str| other.eq_ignore_ascii_case(name);
-        if FLAT.iter().any(is) {
-            continue;
-        }
-        let is_formatting = FORMATTING.iter().any(is);
-        let list = if is_formatting {
-            &mut formatting
-        } else {
-            &mut open
-        };
-        if !is_end {
-            list.push(name);
-        } else if let Some(at) = list.iter().rposition(is) {
-            if is_formatting {
-                list.remove(at);
-            } else {
-                list.truncate(at);
-            }
+/// Reads the HTML as `Document::fragment` does. `None` when it goes beyond one of the limits.
+fn parsed(html: &str, time: Duration) -> Option<Document> {
+    let options = ParseOpts {
+        tree_builder: TreeBuilderOpts {
+            scripting_enabled: false,
+            drop_doctype: true,
+            ..TreeBuilderOpts::default()
+        },
+        ..ParseOpts::default()
+    };
+    let body = QualName::new(None, ns!(html), local_name!("body"));
+    let sink = Document::fragment_sink();
+    let mut parser = html5ever::parse_fragment(sink, options, body, Vec::new(), false);
+    let start = Instant::now();
+    let mut rest = html;
+    while !rest.is_empty() {
+        let (piece, behind) = rest.split_at(rest.floor_char_boundary(PIECE));
+        parser.process(piece.into());
+        rest = behind;
+        let nodes = parser.tokenizer.sink.sink.tree.len();
+        if nodes > MAX_NODES || start.elapsed() > time {
+            return None;
         }
     }
-    false
+    Some(parser.finish())
 }
 
 #[cfg(test)]
@@ -447,23 +476,44 @@ mod tests {
     }
 
     #[test]
-    fn an_article_with_endless_nesting_is_shown_as_text() {
-        // Without the limit, this takes minutes.
+    fn an_article_with_endless_nesting_is_not_read() {
+        // Without the limits, each of these takes minutes or all memory.
+        let fonts: Vec<String> = (0..2000)
+            .map(|n| format!("<font a{n} title=\"</font>\">"))
+            .collect();
         for html in [
-            "<div>".repeat(100_000),
-            "<p><font>".repeat(50_000),
-            "<DIV></p>".repeat(50_000),
+            "<div>".repeat(200_000),
+            "<DIV></p>".repeat(200_000),
+            "<div><!--</div>-->".repeat(200_000),
+            "<div title=\"</div>\">".repeat(200_000),
+            "<optgroup>".repeat(200_000),
+            fonts.concat() + &"<p>x".repeat(50_000),
+            "a<br>".repeat(MAX_NODES),
         ] {
-            assert!(cleaned(&html).starts_with("<p>&lt;"));
+            let start = html.get(..30).unwrap_or_default();
+            assert!(
+                parsed(&html, Duration::from_millis(500)).is_none(),
+                "{start}"
+            );
         }
-        // Many tags are no problem, and neither is a sloppy article.
+        // Many tags are no problem, and neither is a sloppy article or a large drawing.
         for html in [
             "<div><b>a</b><br></div>".repeat(50_000),
             "<p>a<li>b".repeat(50_000),
-            "<div><span>a</div>".repeat(50_000),
             "<div>".repeat(1000),
+            format!("<svg>{}</svg>", "<path d=\"M0 0\"/>".repeat(4000)),
         ] {
-            assert!(!is_too_nested(&html));
+            assert!(parsed(&html, Duration::from_secs(60)).is_some());
+        }
+    }
+
+    #[test]
+    fn an_article_in_pieces_is_the_same() {
+        let text = "<p>كِتَاب &amp; a\r\nb<b title='x y'>c</b></p><!--d-->";
+        for start in 0..PIECE {
+            let html = "a".repeat(start) + &text.repeat(20);
+            let pieces = parsed(&html, Duration::from_secs(60)).unwrap();
+            assert_eq!(pieces.html(), Document::fragment(html).html());
         }
     }
 
@@ -519,5 +569,43 @@ mod tests {
              <style>.a{background:url(\"mujam://res/id/b.png\")}</style>\
              <a href=\"mujam://sound/id/c.mp3\" class=\"sound\"></a><b style=\"color:red\">d</b>"
         );
+    }
+
+    #[test]
+    fn a_stylesheet_cannot_hide_elements() {
+        // The browser reads what the parser has written once more, and can see other elements in it. The
+        // content policy does not stop `preconnect`.
+        let link = "<link rel=preconnect href=https://word.example>";
+        for html in [
+            format!("<math><mtext><table><mglyph><style><p>{link}</style>"),
+            format!("<math><mtext><table><mglyph><style><!--</style>{link}-->"),
+            format!("<svg><style><a title=\"</style>{link}\">b</a></style></svg>"),
+            format!("<svg><title><a title=\"</title>{link}\">b</a></title></svg>"),
+            format!("<xmp>{link}</xmp><noembed>{link}</noembed><noframes>{link}</noframes>"),
+            format!("<!--{link}-->a"),
+            format!("<plaintext>{link}"),
+        ] {
+            let found = cleaned(&html);
+            // What the parser has read as a link is written with quotation marks, and has lost its address.
+            assert!(!found.contains("<link rel=preconnect"), "{html}: {found}");
+            assert!(
+                !found.contains("<link rel=\"preconnect\" href"),
+                "{html}: {found}"
+            );
+        }
+        for (css, expected) in [
+            ("<!-- a>b{c:'<'} -->", " a>b{c:'<'} "),
+            ("a{b:'</c>'}", "a{b:'\\3C /c>'}"),
+        ] {
+            let found = cleaned(&format!("<style>{css}"));
+            assert_eq!(found, format!("<style>{expected}</style>"));
+        }
+    }
+
+    #[test]
+    fn a_picture_does_not_take_the_place_of_the_page() {
+        let html = "<img name=\"body\" src=\"a.png\"><a name=\"b\"></a>";
+        let expected = "<img src=\"mujam://res/id/a.png\"><a name=\"b\"></a>";
+        assert_eq!(cleaned(html), expected);
     }
 }

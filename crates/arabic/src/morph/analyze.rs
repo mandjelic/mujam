@@ -8,7 +8,6 @@
 //! in which CAMeL Tools ranks them. Which of them this program prefers is decided later, in
 //! `order.rs`, and not here.
 
-use std::cmp::Ordering;
 use std::fmt::Write;
 
 use serde_json::Value;
@@ -361,7 +360,8 @@ pub(super) fn analyze_word<'a>(index: &Index<'a>, word: &str) -> WordResult<'a> 
     }
     // The order of camel_tools/disambig/common.py (`ScoredAnalysis`) for analyses with equal scores:
     // the more probable lexeme with its word class, the more probable lexeme, the smaller `diac`.
-    let descending = |x: f64, y: f64| y.partial_cmp(&x).unwrap_or(Ordering::Equal);
+    // A sort can panic without a total order. Adding 0.0 makes -0.0 equal to it.
+    let descending = |x: f64, y: f64| (y + 0.0).total_cmp(&(x + 0.0));
     result.analyses.sort_by(|a, b| {
         descending(a.logp[L_POS_LEX], b.logp[L_POS_LEX])
             .then(descending(a.logp[L_LEX], b.logp[L_LEX]))

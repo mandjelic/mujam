@@ -71,6 +71,10 @@ impl Settings {
                 return Err(format!("remove the spaces around the name of the {what}"));
             }
         }
+        // Anki leaves the quotation marks out and would make a new note type for every card.
+        if self.model.contains('"') {
+            return Err("remove the quotation marks from the name of the note type".into());
+        }
         if self.word.trim().is_empty() {
             return Err("name the field for the word".into());
         }
@@ -108,10 +112,11 @@ mod tests {
     #[test]
     fn mistakes_are_found_before_anki_is_asked() {
         assert_eq!(Settings::default().check(), Ok(()));
-        let wrong: [fn(&mut Settings); 6] = [
+        let wrong: [fn(&mut Settings); 7] = [
             |s| s.connect_port = 0,
             |s| s.deck = " ".into(),
             |s| s.model = "Arabic ".into(),
+            |s| s.model = "Arabic \"2\"".into(),
             |s| s.word = String::new(),
             |s| s.gloss = "Word".into(),
             |s| s.root = " Root".into(),

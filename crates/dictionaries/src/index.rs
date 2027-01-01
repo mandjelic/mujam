@@ -40,6 +40,13 @@ pub const MAX_NAMES: usize = 1 << 24;
 /// All headwords together may not have more bytes than this, and neither may the names of the files.
 const MAX_NAME_BYTES: usize = 1 << 30;
 
+/// A longer name of a headword or a file is left out. The map needs much memory for each of its bytes.
+const MAX_NAME: usize = 1 << 12;
+
+/// No more than so many spellings of a word are looked at, and so many articles of each. Salmoné's lexicon has
+/// 576 articles under one headword.
+pub const MAX_ARTICLES: usize = 2000;
+
 /// Counts the names that go into an index.
 #[derive(Default)]
 struct Size {
@@ -135,7 +142,7 @@ pub fn build(reader: &dyn Reader, sources: Vec<Source>, paths: &Paths) -> Result
         size.add(headword)?;
         let headword: String = headword.trim().nfc().collect();
         let key = key(&headword);
-        if !key.is_empty() {
+        if !key.is_empty() && key.len() <= MAX_NAME {
             entries.push((key, headword, place));
         }
         Ok(())
@@ -148,7 +155,8 @@ pub fn build(reader: &dyn Reader, sources: Vec<Source>, paths: &Paths) -> Result
     let mut size = Size::default();
     reader.files(&mut |name, place| {
         size.add(name)?;
-        places.extend(files::key(name).map(|key| (key, place)));
+        let key = files::key(name).filter(|key| key.len() <= MAX_NAME);
+        places.extend(key.map(|key| (key, place)));
         Ok(())
     })?;
     places.sort();
@@ -256,28 +264,76 @@ impl Index {
         let Some(start) = self.keys.get(key) else {
             return Vec::new();
         };
-        self.group_at(start).expect(DAMAGED)
+        let mut group: Vec<Headword> = Vec::new();
+        let read = self.read_group(start, |text, place| {
+            let length = group.len();
+            match group.last_mut().filter(|last| last.text == text) {
+                Some(last) if last.places.len() < MAX_ARTICLES => last.places.push(place),
+                Some(_) => {}
+                None if length == MAX_ARTICLES => return false,
+                None => group.push(Headword {
+                    text,
+                    places: vec![place],
+                }),
+            }
+            true
+        });
+        read.expect(DAMAGED);
+        group
     }
 
-    fn group_at(&self, start: u64) -> Option<Vec<Headword<'_>>> {
+    /// Gives each headword of a group with each of its places, until `each` returns `false`. `None` when the
+    /// group is damaged.
+    fn read_group<'a>(
+        &'a self,
+        start: u64,
+        mut each: impl FnMut(&'a str, Place) -> bool,
+    ) -> Option<()> {
         let mut groups = container::Reader(self.groups.as_ref().get(start as usize..)?);
-        let mut group = Vec::new();
         for _ in 0..groups.number()? {
             let text = groups.text()?;
-            let mut places = Vec::new();
             for _ in 0..groups.number()? {
-                places.push(place(&mut groups)?);
+                if !each(text, place(&mut groups)?) {
+                    return Some(());
+                }
             }
-            group.push(Headword { text, places });
         }
-        Some(group)
+        Some(())
     }
 
     /// The articles of a headword that is spelled exactly so.
     pub fn places(&self, headword: &str) -> Vec<Place> {
-        let group = self.group(&key(headword)).into_iter();
-        let mut same = group.filter(|found| found.text == headword);
-        same.next().map(|found| found.places).unwrap_or_default()
+        let mut places = Vec::new();
+        if let Some(start) = self.keys.get(key(headword)) {
+            let read = self.read_group(start, |text, place| {
+                if text == headword {
+                    places.push(place);
+                    places.len() < MAX_ARTICLES
+                } else {
+                    places.is_empty()
+                }
+            });
+            read.expect(DAMAGED);
+        }
+        places
+    }
+
+    /// Reads all of the index and gives damage as an error. After that none of the other functions panics.
+    pub fn verify(&self) -> Result<(), String> {
+        self.words.verify()?;
+        for map in [&self.keys, &self.files] {
+            map.as_fst().verify().map_err(|_| DAMAGED)?;
+        }
+        let mut keys = self.keys.stream();
+        while let Some((_, start)) = keys.next() {
+            self.read_group(start, |_, _| true).ok_or(DAMAGED)?;
+        }
+        let mut files = self.files.stream();
+        while let Some((_, start)) = files.next() {
+            let bytes = self.places.as_ref().get(start as usize..).ok_or(DAMAGED)?;
+            place(&mut container::Reader(bytes)).ok_or(DAMAGED)?;
+        }
+        Ok(())
     }
 
     /// The place of a file inside the dictionary.
@@ -411,5 +467,34 @@ mod tests {
         };
         assert!(size.add("a").is_ok());
         assert!(size.add("a").is_err());
+    }
+
+    #[test]
+    fn a_very_long_name_is_left_out() {
+        struct Long;
+        impl Reader for Long {
+            fn name(&self) -> String {
+                String::new()
+            }
+            fn headwords(&self, each: &mut Each) -> Result<(), String> {
+                each(&"a".repeat(1 << 20), at(0))?;
+                each("كتاب", at(1))
+            }
+            fn article(&self, _: Place, _: &str) -> Result<Article, String> {
+                Err("not asked".to_string())
+            }
+            fn files(&self, each: &mut Each) -> Result<(), String> {
+                each(&"a".repeat(1 << 20), at(0))
+            }
+            fn file_beside(&self, _: &str) -> Option<Vec<u8>> {
+                None
+            }
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let paths = Paths::new(folder.path(), "id");
+        build(&Long, Vec::new(), &paths).unwrap();
+        let index = Index::open(&paths).unwrap();
+        assert_eq!(index.about.headwords, 1);
+        assert_eq!(index.file(&"a".repeat(1 << 20)), None);
     }
 }

@@ -67,22 +67,41 @@ pub fn open(data: &Path) -> Result<Morph, String> {
 /// Makes what `open` needs. The database is downloaded only when it is not in the folder yet or is damaged
 /// there. After an error everything is as it was, and the next try begins again.
 pub fn install(data: &Path, progress: &dyn Fn(Progress)) -> Result<(), String> {
+    install_with(data, progress, || fetch(progress))
+}
+
+/// The same with a function that downloads the archive.
+fn install_with(
+    data: &Path,
+    progress: &dyn Fn(Progress),
+    fetch: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Result<(), String> {
+    let mut before = None;
     if database(data).is_file() {
         progress(Progress::Compile);
-        if compile(data).is_ok() {
-            return Ok(());
+        match compile(data) {
+            Ok(()) => return Ok(()),
+            Err(error) => before = Some(error),
         }
     }
+    let archive = fetch().map_err(|error| match before {
+        // Perhaps nothing was wrong with the database, and the disk is full.
+        Some(before) => format!("{error}. The one that is there cannot be used: {before}"),
+        None => error,
+    })?;
+    unpack(data, &archive)?;
+    progress(Progress::Compile);
+    compile(data)
+}
+
+fn fetch(progress: &dyn Fn(Progress)) -> Result<Vec<u8>, String> {
     let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier);
     let config = Agent::config_builder()
         .tls_config(tls.build())
         .timeout_global(Some(PART_TIME))
         .user_agent("mujam");
     let second = Duration::from_secs(1);
-    let archive = download(&config.build().into(), &DATABASE, second, progress)?;
-    unpack(data, &archive)?;
-    progress(Progress::Compile);
-    compile(data)
+    download(&config.build().into(), &DATABASE, second, progress)
 }
 
 /// The same with an archive that the user has downloaded, for a computer without internet.
@@ -334,6 +353,18 @@ mod tests {
         assert_eq!(steps.into_inner(), [Progress::Compile]);
         let morph = open(&data).unwrap();
         assert!(!morph.analyze("كتاب").is_empty());
+    }
+
+    #[test]
+    fn the_error_says_why_the_old_database_was_of_no_use() {
+        let folder = tempfile::tempdir().unwrap();
+        unpack(folder.path(), &archive()).unwrap();
+        // No file can take the place of a folder that has something in it.
+        fs::create_dir_all(folder.path().join(FILE_NAME).join("a")).unwrap();
+        let fetch = || Err("no network".to_string());
+        let error = install_with(folder.path(), &|_| {}, fetch).unwrap_err();
+        assert!(error.starts_with("no network"), "{error}");
+        assert!(error.contains(FILE_NAME), "{error}");
     }
 
     #[test]

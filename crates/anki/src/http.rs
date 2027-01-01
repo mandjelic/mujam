@@ -13,6 +13,9 @@ use serde_json::{json, Value};
 
 const MAX_HEADERS: usize = 16 * 1024;
 const MAX_BODY: usize = 16 * 1024 * 1024;
+/// AnkiConnect reads a request in small pieces and goes through all of it after each one, while Anki stands
+/// still. That takes a second for a megabyte and very long for some more.
+const MAX_REQUEST: usize = 2 * 1024 * 1024;
 /// Anki answers only between two of its own steps, and a sync or a large import can take a while.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -82,6 +85,21 @@ fn time_left(deadline: Instant) -> Result<Duration, String> {
         .ok_or_else(|| "Anki did not answer in time".into())
 }
 
+/// The time limit of a stream is for each piece that it takes, so it is set again for every one.
+fn send(stream: &mut TcpStream, mut rest: &[u8], deadline: Instant) -> Result<(), String> {
+    while !rest.is_empty() {
+        let left = time_left(deadline)?;
+        stream.set_write_timeout(Some(left)).map_err(io_error)?;
+        match stream.write(rest) {
+            Ok(0) => return Err("the connection was closed".into()),
+            Ok(sent) => rest = &rest[sent..],
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(io_error(error)),
+        }
+    }
+    Ok(())
+}
+
 fn read_message(
     stream: &mut TcpStream,
     deadline: Instant,
@@ -127,20 +145,18 @@ pub(crate) fn ask(port: u16, action: &str, params: Value) -> Result<Value, Failu
 fn ask_within(port: u16, action: &str, params: Value, timeout: Duration) -> Result<Value, Failure> {
     let deadline = Instant::now() + timeout;
     let address = address(port);
+    let body = json!({"action": action, "version": 6, "params": params}).to_string();
+    if body.len() > MAX_REQUEST {
+        return Err(Failure::NotSent("the card is too large for Anki".into()));
+    }
     let mut stream = TcpStream::connect_timeout(&address, timeout).map_err(|_| {
         Failure::NotSent(format!(
             "cannot reach Anki on port {port}. Open Anki and check that the add-on AnkiConnect is installed"
         ))
     })?;
-    let body = json!({"action": action, "version": 6, "params": params}).to_string();
     let lost = |error: String| Failure::NoAnswer(format!("{error} ({action})"));
-    let mut send = || {
-        stream
-            .set_write_timeout(Some(time_left(deadline)?))
-            .map_err(io_error)?;
-        write!(stream, "POST / HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).map_err(io_error)
-    };
-    send().map_err(lost)?;
+    let request = format!("POST / HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    send(&mut stream, request.as_bytes(), deadline).map_err(lost)?;
     let mut answer = read_message(&mut stream, deadline, |bytes| {
         let mut headers = [EMPTY_HEADER; 32];
         let mut response = Response::new(&mut headers);
@@ -211,6 +227,36 @@ mod tests {
                 "{lost}"
             );
         }
+    }
+
+    #[test]
+    fn a_request_that_is_too_large_is_not_sent() {
+        let listener = TcpListener::bind(address(0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let result = ask(port, "addNote", json!("a".repeat(MAX_REQUEST)));
+        assert!(matches!(result, Err(Failure::NotSent(_))), "{result:?}");
+        assert!(listener.accept().is_err());
+    }
+
+    #[test]
+    fn sending_ends_at_the_deadline() {
+        let listener = TcpListener::bind(address(0)).unwrap();
+        let mut stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut other, _) = listener.accept().unwrap();
+        // It always takes a little, so no single piece waits for long.
+        let reader = thread::spawn(move || {
+            let mut piece = [0; 4096];
+            while other.read(&mut piece).is_ok_and(|length| length > 0) {
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let start = Instant::now();
+        let request = vec![0; 64 * 1024 * 1024];
+        assert!(send(&mut stream, &request, start + Duration::from_millis(300)).is_err());
+        assert!(start.elapsed() < Duration::from_secs(5));
+        drop(stream);
+        drop(reader);
     }
 
     #[test]

@@ -5,9 +5,11 @@
 use std::collections::HashSet;
 use std::ops::Range;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use arabic::forms::{self, Form, Kind};
-use arabic::headwords::DAMAGED;
+use arabic::headwords::{Headwords, DAMAGED};
 use arabic::resolve::Word;
 use arabic::text::{html_escape, is_mark, skeleton};
 use serde::Serialize;
@@ -17,12 +19,27 @@ use crate::data::MAX_HTML;
 use crate::fit::{self, Class, Section, Wanted};
 use crate::format::Format;
 use crate::html;
-use crate::index::{key, Index};
+use crate::index::{key, Index, MAX_ARTICLES};
 use crate::library::{Dictionary, Library, State};
 use crate::reader::{Article, Place, Reader};
 
 /// How many links from one article to the next are followed.
 const LINKS: usize = 5;
+
+/// A dictionary may take this long for a lookup. That is enough for a disk that has to start first. Only a
+/// dictionary that was made for it needs more.
+const TIME: Duration = Duration::from_secs(20);
+
+/// A picture, sound or font may not be larger than this. A page can ask for many at the same time.
+const MAX_FILE: usize = 1 << 25;
+
+/// What a dictionary may still read for a lookup.
+struct Budget {
+    until: Instant,
+    articles: usize,
+    /// In bytes of HTML.
+    length: usize,
+}
 
 /// An article for the window.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -60,13 +77,10 @@ impl Library {
         }
         let state = self.state();
         let wanted = wanted(word, reading);
-        let forms = guarded(|| Ok(forms::of_reading(&state.headwords, word, reading)));
-        let forms = forms.unwrap_or_default();
-        entries(&state, &wanted, |place, dictionary| {
+        let find = Find::Reading(word, reading);
+        with_forms(&state, &wanted, &find, |forms, dictionary| {
             let forms = forms.iter().filter(|form| {
-                form.dictionaries.contains(&place)
-                    && (form.kind != Kind::VerbWithObject
-                        || dictionary.index.about.name.contains("Lane"))
+                (form.kind != Kind::VerbWithObject || dictionary.index.about.name.contains("Lane"))
                     && (with_root || !matches!(form.kind, Kind::Root | Kind::RootNotation))
             });
             let found = forms.map(|form| Found {
@@ -91,9 +105,8 @@ impl Library {
             is_plural: false,
             root: None,
         };
-        let forms = guarded(|| Ok(forms::of_text(&state.headwords, &text)));
-        let forms: Vec<Form> = forms.unwrap_or_default();
-        entries(&state, &wanted, |place, dictionary| {
+        let find = Find::Text(&text);
+        with_forms(&state, &wanted, &find, |forms, dictionary| {
             let mut found: Vec<Found> = Vec::new();
             let group = dictionary.index.group(&key(&text)).into_iter();
             found.extend(group.map(|headword| Found {
@@ -103,10 +116,7 @@ impl Library {
                 of_root: false,
             }));
             found.sort_by_key(|found| found.headword != text);
-            for form in forms
-                .iter()
-                .filter(|form| form.dictionaries.contains(&place))
-            {
+            for form in forms {
                 if !found.iter().any(|found| found.headword == form.headword) {
                     found.push(Found {
                         headword: form.headword.to_string(),
@@ -150,11 +160,12 @@ impl Library {
         let content = guarded(|| {
             let reader = dictionary.reader()?;
             match dictionary.index.file(name) {
+                Some(place) if place.length as usize > MAX_FILE => Ok(None),
                 Some(place) => reader.file(place).map(Some),
                 None => Ok(reader.file_beside(name)),
             }
         });
-        let content = content.ok()??;
+        let content = content.ok()?.filter(|content| content.len() <= MAX_FILE)?;
         let media_type = media_type(name, &content);
         if media_type == "text/css" {
             let css = html::css_addresses(&String::from_utf8_lossy(&content), id);
@@ -189,6 +200,41 @@ fn wanted(word: &Word, reading: usize) -> Wanted {
     }
 }
 
+/// What the headwords are for.
+enum Find<'a> {
+    Reading(&'a Word<'a>, usize),
+    Text(&'a str),
+}
+
+impl Find<'_> {
+    fn forms<'h>(&self, headwords: &'h Headwords) -> Vec<Form<'h>> {
+        match self {
+            Find::Reading(word, reading) => forms::of_reading(headwords, word, *reading),
+            Find::Text(text) => forms::of_text(headwords, text),
+        }
+    }
+}
+
+/// The entries for the forms of a word. `choose` gives the headwords to read in a dictionary out of the forms
+/// that it has.
+fn with_forms(
+    state: &State,
+    wanted: &Wanted,
+    find: &Find,
+    choose: impl Fn(&[&Form], &Dictionary) -> Vec<Found>,
+) -> Vec<Entry> {
+    let all = guarded(|| Ok(find.forms(&state.headwords)));
+    entries(state, wanted, |place, dictionary| {
+        let Ok(all) = &all else {
+            // The index of one of them is damaged. Each on its own, only that one has no answer.
+            let own = Headwords::new(vec![Arc::clone(&dictionary.index.words)]);
+            return choose(&find.forms(&own).iter().collect::<Vec<_>>(), dictionary);
+        };
+        let forms = all.iter().filter(|form| form.dictionaries.contains(&place));
+        choose(&forms.collect::<Vec<_>>(), dictionary)
+    })
+}
+
 /// Reads the headwords that `find` gives for each dictionary.
 fn entries(
     state: &State,
@@ -197,7 +243,14 @@ fn entries(
 ) -> Vec<Entry> {
     let mut entries = Vec::new();
     for (place, dictionary) in state.active.iter().enumerate() {
-        let read = || of_dictionary(dictionary, wanted, find(place, dictionary));
+        let read = || {
+            let budget = Budget {
+                until: Instant::now() + TIME,
+                articles: MAX_ARTICLES,
+                length: MAX_HTML,
+            };
+            of_dictionary(dictionary, wanted, find(place, dictionary), budget)
+        };
         match guarded(read) {
             Ok(found) => entries.extend(found),
             Err(error) => entries.push(Entry {
@@ -216,6 +269,7 @@ fn of_dictionary(
     dictionary: &Dictionary,
     wanted: &Wanted,
     found: Vec<Found>,
+    mut budget: Budget,
 ) -> Result<Vec<Entry>, String> {
     if found.is_empty() {
         return Ok(Vec::new());
@@ -228,10 +282,12 @@ fn of_dictionary(
     let mut origins: Vec<(&Found, Range<usize>)> = Vec::new();
     for from in &found {
         let headword = &from.headword;
-        for (heading, html) in articles(reader, &dictionary.index, headword, &mut seen_places)? {
+        let index = &dictionary.index;
+        for (heading, html) in articles(reader, index, headword, &mut seen_places, &mut budget)? {
             if !seen_articles.insert(content(&html, headword).to_string()) {
                 continue;
             }
+            budget.check_time(headword)?;
             let document = html::clean(&html, &dictionary.id);
             let is_dsl = dictionary.format == Format::Dsl;
             let first = sections.len();
@@ -278,30 +334,52 @@ fn content<'a>(html: &'a str, headword: &str) -> &'a str {
     }
 }
 
+impl Budget {
+    fn check_time(&self, headword: &str) -> Result<(), String> {
+        if Instant::now() > self.until {
+            return Err(format!("the articles of {headword} take too long"));
+        }
+        Ok(())
+    }
+
+    fn take_length(&mut self, length: usize, headword: &str) -> Result<(), String> {
+        let left = self.length.checked_sub(length);
+        self.length = left.ok_or_else(|| format!("the articles of {headword} are too long"))?;
+        Ok(())
+    }
+}
+
 /// The articles of a headword, each with the spelling that says most about it. Links are followed inside
-/// the dictionary.
+/// the dictionary. When there are more articles than the budget has, the others are left out.
 fn articles(
     reader: &dyn Reader,
     index: &Index,
     headword: &str,
     seen: &mut HashSet<Place>,
+    budget: &mut Budget,
 ) -> Result<Vec<(String, String)>, String> {
     let mut articles = Vec::new();
-    let mut length = 0;
     let mut names = vec![headword.to_string()];
+    let mut known: HashSet<String> = HashSet::new();
     for _ in 0..=LINKS {
         let mut linked = Vec::new();
         for name in &names {
+            budget.check_time(headword)?;
             for place in index.places(name) {
                 if !seen.insert(place) {
                     continue;
                 }
+                if budget.articles == 0 {
+                    return Ok(articles);
+                }
+                budget.articles -= 1;
+                budget.check_time(headword)?;
+                if place.length as usize > MAX_HTML {
+                    return Err(format!("the articles of {headword} are too long"));
+                }
                 match reader.article(place, name)? {
                     Article::Html(html) => {
-                        length += html.len();
-                        if length > MAX_HTML {
-                            return Err(format!("the articles of {headword} are too long"));
-                        }
+                        budget.take_length(html.len(), headword)?;
                         let says_more = name.contains(is_mark) && !headword.contains(is_mark);
                         let is_same = skeleton(name) == skeleton(headword);
                         let heading = if says_more && is_same { name } else { headword };
@@ -309,11 +387,16 @@ fn articles(
                     }
                     Article::Link(target) => {
                         let target: String = target.trim().nfc().collect();
-                        if index.places(&target).is_empty() {
+                        let targets = if index.places(&target).is_empty() {
                             let group = index.group(&key(&target)).into_iter();
-                            linked.extend(group.map(|headword| headword.text.to_string()));
+                            group.map(|headword| headword.text.to_string()).collect()
                         } else {
-                            linked.push(target);
+                            vec![target]
+                        };
+                        for target in targets {
+                            if known.insert(target.clone()) {
+                                linked.push(target);
+                            }
                         }
                     }
                 }

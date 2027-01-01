@@ -216,7 +216,9 @@ fn modern(document: &Document) -> Vec<Section> {
         let entry = heading.parent().filter(|parent| parent.has_name("div"))?;
         seen.insert(entry.id).then_some((heading, entry))
     });
-    let entries: Vec<_> = entries.collect();
+    let mut entries: Vec<_> = entries.collect();
+    // An entry was made before those in it, also when its heading stands behind them.
+    entries.sort_by_key(|(_, entry)| entry.id);
     let mut sections = Vec::new();
     // From the last to the first, so that an inner entry is out before the one around it is read.
     for (heading, entry) in entries.into_iter().rev() {
@@ -594,5 +596,19 @@ mod tests {
         );
         assert_eq!(best_of(&articles, false, &typed("كتب")), [true, true, true]);
         assert_eq!(best_of(&articles[..1], false, &typed("كَتَبَ")), [true]);
+    }
+
+    #[test]
+    fn an_entry_is_not_in_the_one_around_it_as_well() {
+        // Here the heading of each entry stands behind the entries inside it.
+        let html = format!(
+            "{}{}{}",
+            "<div>".repeat(200),
+            "a".repeat(100_000),
+            "<font id=\"md\">ك</font></div>".repeat(200)
+        );
+        let document = html::clean(&html, "id");
+        let length: usize = modern(&document).iter().map(|one| one.html.len()).sum();
+        assert!(length < 1_000_000, "{length}");
     }
 }

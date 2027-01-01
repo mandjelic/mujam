@@ -393,3 +393,77 @@ fn what_is_no_ordinary_file_is_no_dictionary() {
     library.scan(&[place.books()], &|_| {}).unwrap();
     assert_eq!(names(&library), ["A"]);
 }
+
+/// The index files of the dictionaries, with this ending.
+fn index_paths(place: &Place, ending: &str) -> Vec<PathBuf> {
+    let files = fs::read_dir(place.data().join("dictionaries")).unwrap();
+    let paths = files.map(|file| file.unwrap().path());
+    paths
+        .filter(|path| path.extension().is_some_and(|found| found == ending))
+        .collect()
+}
+
+#[test]
+fn a_damaged_index_hides_no_other_dictionary_and_is_made_again() {
+    let place = Place::new();
+    place.dsl("a.dsl", "A", "كتاب\n\ta book\n");
+    drop(place.library());
+    for ending in ["words", "articles"] {
+        let path = index_paths(&place, ending).remove(0);
+        let mut file = fs::read(&path).unwrap();
+        let word = "كتاب".as_bytes();
+        // The last one is the spelling. The ones before it are keys, which have a checksum.
+        let at = file.windows(word.len()).rposition(|part| part == word);
+        file[at.unwrap()] = 0xFF;
+        fs::write(&path, file).unwrap();
+        // The other dictionary comes later, so that only its own index is made.
+        let library = Library::open(&place.data()).unwrap();
+        let found = entries(&library, "كتاب", "كِتاب", true);
+        assert!(found[0].html.contains("damaged"), "{ending}: {found:?}");
+
+        library.scan(&[place.books()], &|_| {}).unwrap();
+        let found = lookup(&library, "كتاب", "كِتاب");
+        assert_eq!(found, expected(&[("a book", true)]), "{ending}");
+    }
+}
+
+#[test]
+fn what_an_interrupted_scan_has_left_is_deleted() {
+    let place = Place::new();
+    place.dsl("a.dsl", "A", "كتاب\n\ta book\n");
+    drop(place.library());
+    let left = place.data().join("dictionaries/x.words.1.0.tmp");
+    fs::write(&left, "").unwrap();
+    drop(place.library());
+    assert!(!left.exists());
+}
+
+#[test]
+fn a_word_with_very_many_spellings_has_an_answer() {
+    // Vowel marks do not count in a key, so all of these are one word.
+    let spelling = |number: usize| {
+        let mut word = String::new();
+        for (place, letter) in "كتاب".chars().enumerate() {
+            word.push(letter);
+            let marks = ('\u{064B}'..='\u{0652}').enumerate();
+            let marks = marks.filter(|(bit, _)| number >> (8 * place + bit) & 1 == 1);
+            word.extend(marks.map(|(_, mark)| mark));
+        }
+        word
+    };
+    let place = Place::new();
+    let cards: Vec<String> = (0..20_000)
+        .map(|number| format!("{}\n\t{number}\n", spelling(number)))
+        .collect();
+    place.dsl("a.dsl", "A", &cards.concat());
+    place.dsl("b.dsl", "B", "كتاب\n\ta book\n");
+    let library = place.library();
+    for found in [
+        library.search("كتاب"),
+        entries(&library, "كتاب", "كِتاب", true),
+    ] {
+        assert!(found.len() <= 2001, "{}", found.len());
+        let last = found.last().unwrap();
+        assert!(last.html.contains("a book"), "{last:?}");
+    }
+}

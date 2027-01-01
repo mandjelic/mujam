@@ -146,6 +146,11 @@ fn write(path: &Path, before: Option<&str>, after: Option<&str>) -> Result<(), S
     };
     let mut file = tempfile::NamedTempFile::new_in(folder).map_err(message(folder))?;
     io::Write::write_all(&mut file, text.as_bytes()).map_err(message(path))?;
+    if before.is_some() {
+        // A temporary file is for its owner alone, and the one of the reader may be for others as well.
+        let permissions = fs::metadata(path).map_err(message(path))?.permissions();
+        fs::set_permissions(file.path(), permissions).map_err(message(path))?;
+    }
     file.as_file().sync_all().map_err(message(path))?;
     let saved = if before.is_some() {
         file.persist(path)
@@ -264,6 +269,10 @@ pub fn set_up(
     anki: &anki::Settings,
     preview: bool,
 ) -> Result<Vec<String>, String> {
+    // After an update, Linux gives the running program a path that does not exist.
+    if !options.program.is_file() {
+        return Err("Mujam was updated or moved while it was open. Start it again first".into());
+    }
     let mpv = player::locate(options.mpv.as_deref())?;
     if mpv.is_none() {
         return Err(format!("mpv was not found. {}", player::how_to_install()));
@@ -424,10 +433,23 @@ pub fn undo(record_file: &Path, preview: bool) -> Result<Vec<String>, String> {
     for (path, current, original) in changes {
         write(&path, current.as_deref(), original.as_deref())?;
     }
-    if removes_plugin {
-        fs::remove_dir_all(&plugin).map_err(message(&plugin))?;
-    }
+    // It is moved away as a whole first. If some of its files were deleted and others not, the next try would
+    // take it for one that the reader has changed.
+    let removed = if removes_plugin {
+        let folder = tempfile::tempdir_in(&record.root).map_err(message(&record.root))?;
+        fs::rename(&plugin, folder.path().join("mpvacious")).map_err(message(&plugin))?;
+        Some(folder)
+    } else {
+        None
+    };
     write(record_file, text.as_deref(), None)?;
+    if let Some(folder) = removed {
+        let path = folder.path().to_path_buf();
+        folder.close().map_err(|error| {
+            let path = path.display();
+            format!("all is undone, but {path} cannot be deleted: {error}. Delete it yourself")
+        })?;
+    }
     Ok(report)
 }
 
@@ -531,6 +553,64 @@ mod tests {
         let text = profile(&anki, Path::new("/usr/bin/mujam")).unwrap();
         let line = "autoclip_custom_args=/usr/bin/mujam --detach --sentence %MPV_PRIMARY%";
         assert!(text.lines().any(|l| l == line), "{text}");
+    }
+
+    /// The record of a set-up that has downloaded mpvacious.
+    fn with_plugin(folder: &Path) -> (PathBuf, PathBuf) {
+        let plugin = folder.join(PLUGIN);
+        fs::create_dir_all(plugin.join("inner")).unwrap();
+        for name in ["main.lua", "inner/a.lua"] {
+            fs::write(plugin.join(name), name).unwrap();
+        }
+        let record = Record {
+            root: folder.to_path_buf(),
+            plugin: Some(player::files(&plugin).unwrap()),
+            ..Record::default()
+        };
+        let file = folder.join("record.json");
+        fs::write(&file, serde_json::to_string(&record).unwrap()).unwrap();
+        (plugin, file)
+    }
+
+    #[test]
+    fn a_downloaded_mpvacious_is_removed_as_a_whole() {
+        let folder = tempfile::tempdir().unwrap();
+        let (plugin, record) = with_plugin(folder.path());
+        undo(&record, false).unwrap();
+        assert!(!plugin.exists() && !record.exists());
+        let left = fs::read_dir(folder.path()).unwrap().count();
+        assert_eq!(left, 1, "only the folder `scripts` is there");
+
+        let (plugin, record) = with_plugin(folder.path());
+        fs::write(plugin.join("main.lua"), "edited").unwrap();
+        assert!(undo(&record, false).is_err());
+        assert!(plugin.join("inner/a.lua").exists());
+    }
+
+    /// As on Windows, where a file that is in use cannot be deleted.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_deleted_does_not_stop_the_undo() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let (plugin, record) = with_plugin(folder.path());
+        let set = |path: &Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        set(&plugin.join("inner"), 0o555);
+        let result = undo(&record, false);
+        // So that the folder of the test can be deleted.
+        for entry in fs::read_dir(folder.path()).unwrap().flatten() {
+            let inner = entry.path().join("mpvacious/inner");
+            if inner.exists() {
+                set(&inner, 0o755);
+            }
+        }
+        // The administrator may delete it all the same.
+        if let Err(error) = result {
+            assert!(error.contains("all is undone"), "{error}");
+        }
+        assert!(!plugin.exists() && !record.exists());
     }
 
     #[test]

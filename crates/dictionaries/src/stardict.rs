@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use arabic::text::html_escape;
 
-use crate::data::{cannot_read, read_all, read_up_to, Data};
+use crate::data::{cannot_read, read_all, read_up_to, Data, MAX_HTML};
 use crate::reader::{encoded, file_in, sibling, Article, Each, Place, Reader};
 
 /// The file that describes the dictionary may not be longer than this. Real ones have some kilobytes.
@@ -132,6 +132,9 @@ impl Reader for StarDict {
         let mut html = format!("<h3 class=\"headword\" dir=\"auto\">{heading}</h3>");
         for (kind, content) in parts(&bytes, self.kinds.as_deref()) {
             html.push_str(&part(kind, content));
+            if html.len() > MAX_HTML {
+                return Err("an article is too long".to_string());
+            }
         }
         Ok(Article::Html(html))
     }
@@ -206,13 +209,17 @@ fn part(kind: u8, content: &[u8]) -> String {
     }
 }
 
-/// Every line gets its own direction.
+/// Every line gets its own direction. What is too long for an article ends behind the limit.
 fn plain(text: &str) -> String {
-    let lines = text.lines().map(|line| {
+    let mut html = String::new();
+    for line in text.lines() {
         let line = html_escape(line);
-        format!("<div class=\"sd-m\" dir=\"auto\">{line}</div>")
-    });
-    lines.collect()
+        html.push_str(&format!("<div class=\"sd-m\" dir=\"auto\">{line}</div>"));
+        if html.len() > MAX_HTML {
+            break;
+        }
+    }
+    html
 }
 
 /// A line of a list of files: `img:folder/a.png`, `snd:a.mp3`.
@@ -376,5 +383,18 @@ mod tests {
             "<font color=\"red\">a</font><br><a href=\"entry://b%20c\">b c</a> \
              <a href=\"entry://d\">e</a>"
         );
+    }
+
+    #[test]
+    fn an_article_does_not_become_endless() {
+        let lines = b"\n".repeat(MAX_HTML / 20);
+        let parts = b"h\0".repeat(MAX_HTML / 20);
+        for (kinds, article) in [("m", lines), ("", parts)] {
+            let folder = tempfile::tempdir().unwrap();
+            let length = article.len() as u32;
+            let dictionary = dictionary(folder.path(), kinds, &[("w", &article)], &[]);
+            let found = dictionary.article(Place { start: 0, length }, "w");
+            assert!(found.is_err(), "{kinds}");
+        }
     }
 }

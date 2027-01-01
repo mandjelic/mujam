@@ -19,9 +19,10 @@ pub const MAX_UNPACKED: u64 = 1 << 30;
 /// An article or a file of a dictionary may not be longer than this.
 pub const MAX_PIECE: u64 = 1 << 28;
 
-/// The HTML of the articles of one headword may not be longer than this. A short article can become long when
-/// its markup stands for more than itself, and the window could not show so much anyway.
-pub const MAX_HTML: usize = 1 << 26;
+/// The HTML of all articles that a dictionary has for a word may not be longer than this. A short article can
+/// become long when its markup stands for more than itself, and the window could not show so much anyway. The
+/// longest known article has about 100 kilobytes.
+pub const MAX_HTML: usize = 1 << 23;
 
 /// The articles of a dictionary.
 pub struct Data {
@@ -213,7 +214,7 @@ impl Chunks {
         }
         let first = start / self.unpacked;
         let last = start.checked_add(length as u64 - 1).ok_or_else(outside)? / self.unpacked;
-        if last + 1 >= self.starts.len() as u64 {
+        if last >= self.starts.len() as u64 - 1 {
             return Err(outside());
         }
         let mut file = File::open(path)?;
@@ -357,5 +358,13 @@ pub(crate) mod tests {
         let data = Data::open(file.path()).unwrap();
         assert_eq!(data.read(0, 300).unwrap(), &content[..300]);
         assert!(data.read(900, 100).is_err());
+    }
+
+    #[test]
+    fn a_place_behind_the_last_number_is_an_error() {
+        let file = written(&dictzip(b"abc", 1));
+        let data = Data::open(file.path()).unwrap();
+        assert_eq!(data.read(2, 1).unwrap(), b"c");
+        assert!(data.read(u64::MAX, 1).is_err());
     }
 }

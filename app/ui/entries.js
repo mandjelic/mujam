@@ -43,6 +43,7 @@ function frameOf(entry, title, style, on) {
   const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
   frame.srcdoc = `<!DOCTYPE html><html${isDark ? ' class="dark"' : ''}><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}">
+<meta http-equiv="x-dns-prefetch-control" content="off">
 <style>${style}</style><link rel="stylesheet" href="entry.css"></head><body><article>${entry.html}</article></body></html>`;
   frame.addEventListener('load', () => {
     const inside = frame.contentDocument;
