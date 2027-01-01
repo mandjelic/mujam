@@ -8,7 +8,7 @@
 //! known are described here. An article in an unknown layout counts by its headword alone.
 
 use arabic::text::{
-    is_arabic_letter, is_invisible, is_mark, is_tatweel, only_word, tokenize, TokenKind,
+    is_arabic_letter, is_invisible, is_mark, is_tatweel, only_word, tokenize, twin_key, TokenKind,
 };
 use dom_query::{Document, NodeRef};
 use unicode_normalization::UnicodeNormalization;
@@ -16,6 +16,9 @@ use unicode_normalization::UnicodeNormalization;
 use crate::html;
 
 const SHADDA: char = '\u{0651}';
+
+/// Both kinds of stylesheets: in the article, and in a file of the dictionary.
+const STYLES: &str = "style, link";
 
 /// What a word can be for a dictionary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,7 +67,7 @@ pub struct Wanted {
 /// An article, or a part of one that is an article for a reader.
 #[derive(Debug)]
 pub struct Section {
-    /// The `<style>` elements of the article when `html` is only a part of it.
+    /// The stylesheets of the article when `html` is only a part of it.
     pub styles: String,
     pub html: String,
     /// The headword with the vowel marks that the article gives it.
@@ -74,6 +77,18 @@ pub struct Section {
     /// Whether the format has no place for vowel marks in a headword, so that nothing follows when they
     /// are missing there.
     is_dsl: bool,
+}
+
+impl Section {
+    /// Takes the pronoun from the end of the heading: `كَتَبَ` for `كَتَبَهُ`. For an article that was found
+    /// because Lane's lexicon files verbs so.
+    #[must_use]
+    pub fn without_object(mut self) -> Section {
+        if let Some(at) = self.heading.rfind('ه') {
+            self.heading.truncate(at);
+        }
+        self
+    }
 }
 
 /// Takes an article apart that was found under this headword. It stays whole when no reading was clicked:
@@ -187,7 +202,7 @@ fn class(document: &Document) -> (Option<Class>, Option<String>) {
 fn modern(document: &Document) -> Vec<Section> {
     let headings = document.select("font#md");
     let styles: String = document
-        .select("style")
+        .select(STYLES)
         .iter()
         .map(|style| style.html().to_string())
         .collect();
@@ -231,7 +246,7 @@ fn modern(document: &Document) -> Vec<Section> {
     sections.reverse();
     // What is left of the article, such as its list of entries.
     if !sections.is_empty() {
-        document.select("style").remove();
+        document.select(STYLES).remove();
         if !document.text().trim().is_empty() {
             let rest = Section {
                 styles,
@@ -251,16 +266,31 @@ fn modern(document: &Document) -> Vec<Section> {
 /// same letters. When none fits at all, all are the answer: the dictionary has the word only under its root,
 /// or in a way that is not understood here.
 pub fn best(sections: &[Section], wanted: &Wanted) -> Vec<bool> {
-    let scores: Vec<u8> = sections
-        .iter()
-        .map(|section| score(section, wanted))
-        .collect();
-    let top = scores.iter().copied().max().unwrap_or(0);
-    scores.into_iter().map(|score| score == top).collect()
+    // Another spelling counts only where the dictionary does not have this one. One that has both على and
+    // علي has two words there.
+    for letters in [Letters::Same, Letters::Twins] {
+        let scores = sections
+            .iter()
+            .map(|section| score(section, wanted, letters));
+        let scores: Vec<u8> = scores.collect();
+        let top = scores.iter().copied().max().unwrap_or(0);
+        if top > 0 {
+            return scores.into_iter().map(|score| score == top).collect();
+        }
+    }
+    vec![true; sections.len()]
 }
 
-fn score(section: &Section, wanted: &Wanted) -> u8 {
-    if !is_compatible(&wanted.lemma, &section.heading) {
+/// How exactly the letters of a heading have to be those of the dictionary form.
+#[derive(Clone, Copy)]
+enum Letters {
+    Same,
+    /// As the engine compares them when it searches for another spelling (`text::twin_key`).
+    Twins,
+}
+
+fn score(section: &Section, wanted: &Wanted, letters: Letters) -> u8 {
+    if !is_compatible(&wanted.lemma, &section.heading, letters) {
         return 0;
     }
     if let (Some(root), Some(other)) = (&wanted.root, &section.root) {
@@ -298,15 +328,19 @@ fn score(section: &Section, wanted: &Wanted) -> u8 {
 
 /// The letters of a word without marks.
 fn bare(word: &str) -> String {
-    let letters = letters(word).into_iter();
-    letters.map(|(letter, _)| letter).collect()
+    joined(&letters(word))
+}
+
+fn joined(letters: &[(char, String)]) -> String {
+    letters.iter().map(|(letter, _)| letter).collect()
 }
 
 /// Each letter with its marks. The vowel of the last letter is left out, because it is only the case.
 fn letters(word: &str) -> Vec<(char, String)> {
     let mut letters: Vec<(char, String)> = Vec::new();
     for c in word.nfc() {
-        if is_tatweel(c) || is_invisible(c) || c.is_whitespace() {
+        // Some dictionaries put a full stop behind their headwords.
+        if is_tatweel(c) || is_invisible(c) || c.is_whitespace() || c.is_ascii_punctuation() {
             continue;
         }
         match letters.last_mut() {
@@ -322,26 +356,28 @@ fn letters(word: &str) -> Vec<(char, String)> {
 }
 
 /// Whether a heading can be this dictionary form. Marks are compared only where both have one.
-fn is_compatible(lemma: &str, heading: &str) -> bool {
+fn is_compatible(lemma: &str, heading: &str, exactness: Letters) -> bool {
     let (lemma, heading) = (letters(lemma), letters(heading));
+    let (bare, other_bare) = (joined(&lemma), joined(&heading));
+    let has_same_letters = match exactness {
+        Letters::Same => bare == other_bare,
+        Letters::Twins => twin_key(&bare) == twin_key(&other_bare),
+    };
     let vowel = |marks: &str| {
         marks
             .chars()
             .find(|mark| ('\u{064E}'..='\u{0650}').contains(mark) || *mark == '\u{0652}')
     };
-    lemma.len() == heading.len()
-        && lemma
-            .iter()
-            .zip(&heading)
-            .all(|((letter, marks), (other, others))| {
-                let has_shadda = marks.contains(SHADDA);
-                let vowels = (vowel(marks), vowel(others));
-                letter == other
-                && (vowels.0 == vowels.1 || vowels.0.is_none() || vowels.1.is_none())
+    has_same_letters
+        && lemma.len() == heading.len()
+        && lemma.iter().zip(&heading).all(|((_, marks), (_, others))| {
+            let has_shadda = marks.contains(SHADDA);
+            let vowels = (vowel(marks), vowel(others));
+            (vowels.0 == vowels.1 || vowels.0.is_none() || vowels.1.is_none())
                 // A doubled letter is another word even without its vowel: أبّ and أَب. But a dictionary that
                 // leaves the letter bare may only have left the sign out.
                 && (has_shadda == others.contains(SHADDA) || (has_shadda && others.is_empty()))
-            })
+        })
 }
 
 #[cfg(test)]
@@ -360,8 +396,10 @@ mod tests {
             ("كُتّاب", "كُتَّابٌ"),
             ("شَمْس", "شَمس"),
             ("كِتاب", "كـتاب"),
+            ("كِتاب", "كِتَاب."),
         ] {
-            assert!(is_compatible(lemma, heading), "{lemma} {heading}");
+            let is_same = is_compatible(lemma, heading, Letters::Same);
+            assert!(is_same, "{lemma} {heading}");
         }
         for (lemma, heading) in [
             ("كِتاب", "كُتَّابٌ"),
@@ -372,8 +410,32 @@ mod tests {
             ("كِتاب", "كتب"),
             ("عَلَى", "عَلِيّ"),
         ] {
-            assert!(!is_compatible(lemma, heading), "{lemma} {heading}");
+            for letters in [Letters::Same, Letters::Twins] {
+                let is_same = is_compatible(lemma, heading, letters);
+                assert!(!is_same, "{lemma} {heading}");
+            }
         }
+    }
+
+    #[test]
+    fn another_spelling_counts_where_there_is_no_other() {
+        let official = wanted("مَسْؤُول", Class::Noun);
+        let articles = [("مسئول", "مَسْئُول"), ("مسئول", "مُسَئْوَل"), ("سأل", "to ask")];
+        assert_eq!(best_of(&articles, false, &official), [true, false, false]);
+        let on = wanted("عَلَى", Class::Noun);
+        let both = [("على", "on"), ("علي", "a name")];
+        assert_eq!(best_of(&both, false, &on), [true, false]);
+        assert_eq!(best_of(&both[1..], false, &on), [true]);
+    }
+
+    #[test]
+    fn a_verb_can_be_filed_with_its_object() {
+        let document = html::clean("كتبه\r\nكَتَبَهُ , aor. يَكْتُبُ", "id");
+        let wrote = wanted("كَتَب", Class::Verb);
+        let found = sections(&document, "كتبه", false, &wrote);
+        let found: Vec<Section> = found.into_iter().map(Section::without_object).collect();
+        assert_eq!(found[0].heading, "كَتَبَ");
+        assert_eq!(score(&found[0], &wrote, Letters::Same), 1);
     }
 
     fn wanted(lemma: &str, class: Class) -> Wanted {
@@ -461,6 +523,12 @@ mod tests {
                     <font id=\"md\">كتَبَ</font>/ كتَبَ إلى يَكتُب، كِتابةً: text\
                     <div><font id=\"md\">كِتاب</font> [مفرد]: ج كُتُب</div></div>";
         let book = wanted("كِتاب", Class::Noun);
+        let linked = format!("<link rel=\"stylesheet\" href=\"m.css\">{html}");
+        let linked = sections(&html::clean(&linked, "id"), "كتب", false, &book);
+        assert_eq!(linked.len(), 2);
+        for section in linked {
+            assert!(section.styles.starts_with("<link") && section.styles.contains("<style>"));
+        }
         let found = sections(&html::clean(html, "id"), "كتب", false, &book);
         let found: Vec<_> = found
             .iter()

@@ -16,9 +16,9 @@ use unicode_normalization::UnicodeNormalization;
 use crate::fit::{self, Class, Section, Wanted};
 use crate::format::Format;
 use crate::html;
-use crate::index::key;
+use crate::index::{key, Index};
 use crate::library::{Dictionary, Library, State};
-use crate::reader::{Article, Place};
+use crate::reader::{Article, Place, Reader};
 
 /// How many links from one article to the next are followed.
 const LINKS: usize = 5;
@@ -40,14 +40,19 @@ pub struct Entry {
 /// A headword to read in one dictionary.
 struct Found {
     headword: String,
+    /// Whether it is a verb with a pronoun behind it.
+    has_object: bool,
     /// Whether its article belongs to the answer whatever is in it.
     always: bool,
 }
 
 impl Library {
     /// The articles about a reading of a word. They come in the user's order of the dictionaries, and in
-    /// each of these the ones that match come first.
+    /// each of these the ones that match come first. There are none when the word has no such reading.
     pub fn lookup(&self, word: &Word, reading: usize) -> Vec<Entry> {
+        if reading >= word.analyzed.readings.len() {
+            return Vec::new();
+        }
         let state = self.state();
         let wanted = wanted(word, reading);
         let forms = guarded(|| Ok(forms::of_reading(&state.headwords, word, reading)));
@@ -60,6 +65,7 @@ impl Library {
             });
             let found = forms.map(|form| Found {
                 headword: form.headword.to_string(),
+                has_object: form.kind == Kind::VerbWithObject,
                 always: false,
             });
             found.collect()
@@ -85,6 +91,7 @@ impl Library {
             let group = dictionary.index.group(&key(&text)).into_iter();
             found.extend(group.map(|headword| Found {
                 headword: headword.text.to_string(),
+                has_object: false,
                 always: false,
             }));
             found.sort_by_key(|found| found.headword != text);
@@ -95,6 +102,7 @@ impl Library {
                 if !found.iter().any(|found| found.headword == form.headword) {
                     found.push(Found {
                         headword: form.headword.to_string(),
+                        has_object: false,
                         always: form.kind == Kind::RootNotation,
                     });
                 }
@@ -199,20 +207,36 @@ fn of_dictionary(
     wanted: &Wanted,
     found: Vec<Found>,
 ) -> Result<Vec<Entry>, String> {
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    let reader = dictionary.reader()?;
     let mut seen_places = HashSet::new();
     let mut seen_articles = HashSet::new();
     let mut sections: Vec<Section> = Vec::new();
     // For each article its headword, whether it always belongs to the answer, and where its sections are.
     let mut origins: Vec<(String, bool, Range<usize>)> = Vec::new();
-    for Found { headword, always } in found {
-        for (heading, html) in articles(dictionary, &headword, &mut seen_places)? {
+    for Found {
+        headword,
+        has_object,
+        always,
+    } in found
+    {
+        for (heading, html) in articles(reader, &dictionary.index, &headword, &mut seen_places)? {
             if !seen_articles.insert(content(&html, &headword).to_string()) {
                 continue;
             }
             let document = html::clean(&html, &dictionary.id);
             let is_dsl = dictionary.format == Format::Dsl;
             let first = sections.len();
-            sections.extend(fit::sections(&document, &heading, is_dsl, wanted));
+            let parts = fit::sections(&document, &heading, is_dsl, wanted).into_iter();
+            sections.extend(parts.map(|part| {
+                if has_object {
+                    part.without_object()
+                } else {
+                    part
+                }
+            }));
             origins.push((headword.clone(), always, first..sections.len()));
         }
     }
@@ -248,12 +272,11 @@ fn content<'a>(html: &'a str, headword: &str) -> &'a str {
 /// The articles of a headword, each with the spelling that says most about it. Links are followed inside
 /// the dictionary.
 fn articles(
-    dictionary: &Dictionary,
+    reader: &dyn Reader,
+    index: &Index,
     headword: &str,
     seen: &mut HashSet<Place>,
 ) -> Result<Vec<(String, String)>, String> {
-    let reader = dictionary.reader()?;
-    let index = &dictionary.index;
     let mut articles = Vec::new();
     let mut names = vec![headword.to_string()];
     for _ in 0..=LINKS {
