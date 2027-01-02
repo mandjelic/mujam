@@ -1,8 +1,8 @@
 // The sentence, the clicked word and what the dictionaries say about it.
 
-import { ask, find, make, sentence as asSentence, show } from './backend.js';
+import { ask, find, letterOf, make, sentence as asSentence, show } from './backend.js';
 import { openedMore, selectedText, showEntries } from './entries.js';
-import { wordEvents } from './menu.js';
+import { closeMenu, wordEvents } from './menu.js';
 import { drawPast, listFound, markPast, openPastWith, rememberInput, rememberWord } from './panel.js';
 import { closeSuggestions, suggestFor } from './suggestions.js';
 import { addTab, nameTab, showTabsWith, tabKey } from './tabs.js';
@@ -10,7 +10,7 @@ import { addTab, nameTab, showTabsWith, tabKey } from './tabs.js';
 /**
  * What is on the page: `{ input, sentence, place, text, reading, root }`. `input` is what was asked for, and `text`
  * a word that is not in the sentence. With a `root` the entries are those of the root, and the word and its card stay the same.
- * The other tabs keep their views, and what belongs to them, in `leave`.
+ * What the other tabs keep is what `leave` gives.
  */
 let view = {};
 /** The views to which Back and Forward lead. */
@@ -24,8 +24,8 @@ let sources = [];
 let openPage;
 /** Counts the lookups, so that a slow answer does not replace a newer one. */
 let turn = 0;
-/** How many sentences are being opened. They draw the page themselves. */
-let opening = 0;
+/** Opens once more the sentence that is being opened. It draws the page itself. Without one it is `null`. */
+let openAgain = null;
 /** Whether the word and the entries on the page are those of `view`. */
 let isDrawn = false;
 let isSaving = false;
@@ -45,7 +45,7 @@ export function leaveForStart(open) { openPage = open; }
 /** Says what is missing before the first lookup, or how to begin. Returns whether words can be taken apart. */
 async function showStart() {
   const status = await ask('status');
-  const isBeginning = !opening && isEmpty();
+  const isBeginning = !openAgain && isEmpty();
   const missing = !status.has_database
     ? ['Download the Arabic database first', 'Mujam needs it to take words apart. It is downloaded once and then works offline.']
     : !status.dictionaries
@@ -77,9 +77,9 @@ async function drawAgain() {
   const mine = turn;
   allowMoving();
   await showStart();
-  if (opening || isEmpty()) return;
+  if (openAgain || isEmpty()) return;
   const sentence = view.sentence && await readSentence(view.sentence.text);
-  if (opening || mine !== turn) return;
+  if (openAgain || mine !== turn) return;
   view.sentence = sentence;
   await draw({ place: placeNow() });
 }
@@ -90,13 +90,14 @@ const placeNow = () => isDrawn
   : lastPlace;
 
 showTabsWith({
-  leave: () => ({ view, before, after, text: field.value, place: placeNow() }),
-  enter({ text = '', place, ...kept }) {
+  leave: () => ({ view, before, after, text: field.value, place: placeNow(), openAgain }),
+  enter({ text = '', place, openAgain: open, ...kept }) {
     closeSuggestions();
     ({ view = {}, before = [], after = [] } = kept);
     field.value = text;
     draw({ place });
-    if (isEmpty()) {
+    if (open) open();
+    else if (isEmpty()) {
       showStart();
       field.focus();
     } else if (view.sentence && !upToDate.has(view.sentence)) drawAgain();
@@ -130,7 +131,7 @@ function firstView(sentence) {
 export async function openSentence(text) {
   if (find('look-up').hidden) openPage('look-up');
   const mine = ++turn;
-  opening += 1;
+  openAgain = () => openSentence(text);
   closeSuggestions();
   show('problem', '');
   // It stays there when the lookup fails, so it can be tried again.
@@ -145,11 +146,16 @@ export async function openSentence(text) {
     await draw();
     field.select();
   } catch (error) {
-    // Without the database the page says already what to do.
-    if (await showStart() && mine === turn) show('problem', asSentence(error));
+    await showFailure(error, mine);
   } finally {
-    opening -= 1;
+    if (mine === turn) openAgain = null;
   }
+}
+
+/** Says why a sentence could not be opened, unless the reader has gone on since. */
+async function showFailure(error, mine) {
+  // Without the database the page says already what to do.
+  if (await showStart() && mine === turn) show('problem', asSentence(error));
 }
 
 function go(change, isNewTab, from = view) {
@@ -213,7 +219,7 @@ async function pastView(input, word) {
 
 async function openPast(input, word) {
   const mine = ++turn;
-  opening += 1;
+  openAgain = () => openPast(input, word);
   try {
     const next = await pastView(input, word);
     if (mine !== turn) return;
@@ -221,9 +227,9 @@ async function openPast(input, word) {
     field.value = input;
     await draw();
   } catch (error) {
-    if (await showStart() && mine === turn) show('problem', asSentence(error));
+    await showFailure(error, mine);
   } finally {
-    opening -= 1;
+    if (mine === turn) openAgain = null;
   }
 }
 
@@ -232,7 +238,7 @@ async function openPastBehind(input, word) {
   try {
     openBehind(await pastView(input, word));
   } catch (error) {
-    if (await showStart() && mine === turn) show('problem', asSentence(error));
+    await showFailure(error, mine);
   }
 }
 openPastWith((input, word, isNewTab) => {
@@ -328,9 +334,19 @@ function setSources(list) {
   listFound(Array.from(new Map(list.map(source => [source.section(), source.name]))));
 }
 
+/** Until the word and the entries of the view are there, those of the one before it can be seen but not clicked. */
+function setDrawn(is) {
+  isDrawn = is;
+  // `#word` stays as it is, or a screen reader would not say the new word.
+  for (const id of ['word-line', 'readings', 'entries']) find(id).inert = !is;
+}
+
 /** Draws the view. `isNew` puts its word under the sentence in the history. With a `place` the reader comes back to it. */
 async function draw({ isNew = false, place } = {}) {
   const mine = ++turn;
+  openAgain = null;
+  // Its words are those of the view that goes.
+  closeMenu();
   drawSentence();
   allowMoving();
   const pages = find('pages');
@@ -339,7 +355,7 @@ async function draw({ isNew = false, place } = {}) {
   entries.style.minHeight = place ? `${place.height}px` : '';
   pages.scrollTop = place?.top ?? 0;
   const top = pages.scrollTop;
-  isDrawn = false;
+  setDrawn(false);
   lastPlace = place;
   // Without a button it only says how to begin.
   if (find('start-button').hidden) find('start').hidden = true;
@@ -373,7 +389,7 @@ async function draw({ isNew = false, place } = {}) {
     }));
     if (!canSave) for (const button of find('entries').querySelectorAll('.save')) button.hidden = true;
     find('save-plain').hidden = !canSave;
-    isDrawn = true;
+    setDrawn(true);
     allowSaving();
     if (!place) return;
     // It may not have been high enough for the place before. The reader can have gone to another one since.
@@ -466,10 +482,10 @@ find('forward').addEventListener('click', forward);
 
 function shortcuts(event) {
   const withControl = event.ctrlKey && !event.altKey && !event.shiftKey;
-  if (withControl && event.code === 'KeyS' && !find('look-up').hidden) {
+  if (withControl && letterOf(event) === 's' && !find('look-up').hidden) {
     event.preventDefault();
     save(favourite(), selectedText());
-  } else if (withControl && event.code === 'KeyL') {
+  } else if (withControl && letterOf(event) === 'l') {
     event.preventDefault();
     field.focus();
     field.select();

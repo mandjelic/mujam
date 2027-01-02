@@ -8,13 +8,18 @@ let from;
 
 export function closeMenu() { menu.hidden = true; }
 
+/** Closes it after a choice or a key, which leave the focus where it was. */
+function leaveMenu() {
+  closeMenu();
+  from?.focus({ preventScroll: true });
+}
+
 /** Opens the menu of a word at a point of the window. `open(true)` opens the word in a new tab. */
 export function openMenu(word, open, x, y) {
   const item = (name, act) => make('button', {
     type: 'button', role: 'menuitem', tabindex: -1,
     onclick: () => {
-      closeMenu();
-      from?.focus({ preventScroll: true });
+      leaveMenu();
       act();
     },
   }, name);
@@ -66,10 +71,8 @@ menu.addEventListener('keydown', event => {
   const at = items.indexOf(document.activeElement);
   if (event.key === 'ArrowDown') items[(at + 1) % items.length].focus();
   else if (event.key === 'ArrowUp') items.at(at < 1 ? -1 : at - 1).focus();
-  else if (event.key === 'Escape' || event.key === 'Tab') {
-    closeMenu();
-    from?.focus({ preventScroll: true });
-  } else return;
+  else if (event.key === 'Escape' || (event.key === 'Tab' && !event.ctrlKey)) leaveMenu();
+  else return;
   event.preventDefault();
   event.stopPropagation();
 });

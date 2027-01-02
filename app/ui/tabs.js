@@ -1,6 +1,6 @@
 // The row of tabs. Each tab has a word or a sentence of its own, and its own way back. They last until the program ends.
 
-import { find, make } from './backend.js';
+import { find, letterOf, make } from './backend.js';
 
 const row = find('tab-list');
 /** `{ kept, element, button }`. `kept` is what the page needs to show the tab again. The tab on the page has none. */
@@ -83,8 +83,8 @@ export function tabKey(event) {
   else if (event.shiftKey) return;
   else if (event.key === 'PageDown') step(1);
   else if (event.key === 'PageUp') step(-1);
-  else if (event.code === 'KeyT') openEmpty();
-  else if (event.code === 'KeyW') close(current);
+  else if (letterOf(event) === 't') openEmpty();
+  else if (letterOf(event) === 'w') close(current);
   else return;
   event.preventDefault();
 }
@@ -104,6 +104,5 @@ row.addEventListener('keydown', event => {
   event.preventDefault();
   current.button.focus();
 });
-current = addTab();
-current.kept = null;
+current = addTab('', null);
 draw();

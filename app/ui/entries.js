@@ -3,7 +3,7 @@
 import { find, make } from './backend.js';
 import { fitToDark } from './colours.js';
 import { closeMenu, keepPasteAway, openMenu, wordEvents } from './menu.js';
-import { textAt } from './words.js';
+import { selectionAt, textAt } from './words.js';
 
 /** The content policy of a frame. The page has one as well, and both apply. No script of a dictionary runs. */
 const POLICY = "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
@@ -112,7 +112,8 @@ function frameOf(entry, title, style, on) {
     });
     inside.addEventListener('mouseup', keepPasteAway);
     inside.addEventListener('contextmenu', event => {
-      const word = wordUnder(event);
+      // Copy is in this menu too, so what is selected comes before the link in it.
+      const word = selectionAt(inside, event.clientX, event.clientY) || wordUnder(event);
       if (!word) return;
       event.preventDefault();
       const { left, top } = frame.getBoundingClientRect();
@@ -144,19 +145,19 @@ function selectedOf(words) {
   return words.some(isIn) ? selection.toString().trim() : '';
 }
 
-const all = selector => Array.from(document.querySelectorAll(selector));
+const findAll = selector => Array.from(document.querySelectorAll(selector));
 
 /** The dictionaries whose "Other meanings" are open. */
-export const openedMore = () => all('#entries details[open]').map(details => details.dataset.dictionary);
+export const openedMore = () => findAll('#entries details[open]').map(details => details.dataset.dictionary);
 
 /** What the reader has selected in any entry. */
-export const selectedText = () => selectedIn(all('#entries iframe')) || selectedOf(all('#entries .entry-word'));
+export const selectedText = () => selectedIn(findAll('#entries iframe')) || selectedOf(findAll('#entries .entry-word'));
 
 /**
  * Makes the sections of all dictionaries. `names` leads from an id to a name, and `style` is for the
  * entries of dictionaries that have no stylesheet. `opened` has the dictionaries whose "Other meanings" are open from the
- * start. Each entry has a button that calls `on.save` with what a
- * card needs of it: its text, what is selected in it, and a recording.
+ * start. Each entry has a button that calls `on.save` with what a card needs of it: its text, what is selected in it, and a
+ * recording.
  * Returns the same for all of them but those under "Other meanings", and whether each is about the word itself.
  */
 export function showEntries(parent, entries, { names, style, opened = [] }, on) {
@@ -194,9 +195,14 @@ export function showEntries(parent, entries, { names, style, opened = [] }, on) 
       const word = make('bdi', {
         class: 'entry-word',
         ...wordEvents(entry.headword, isNewTab => on.lookUp(entry.headword, isNewTab)),
-        // It is a text that can be selected.
+        // It is a text of which a part can be selected.
         onclick: null,
         ondblclick: event => lookUpSelected(document, event, on),
+        oncontextmenu: event => {
+          event.preventDefault();
+          const text = selectionAt(document, event.clientX, event.clientY) || entry.headword;
+          openMenu(text, isNewTab => on.lookUp(text, isNewTab), event.clientX, event.clientY);
+        },
       }, entry.headword);
       const element = make('div', { class: 'entry' }, make('header', {}, ...title, word, save));
       const open = () => {

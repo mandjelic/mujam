@@ -42,9 +42,11 @@ function wordAt(page, x, y) {
   return isIn(word, x, y) ? word.toString() : '';
 }
 
-/** What is selected on a page, when the point is in it, or else the word at the point. */
-export function textAt(page, x, y) {
+/** What is selected on a page, when the point is in it. */
+export function selectionAt(page, x, y) {
   const selection = page.getSelection();
-  const isHere = !selection.isCollapsed && isIn(selection.getRangeAt(0), x, y);
-  return (isHere && selection.toString().trim()) || wordAt(page, x, y);
+  return !selection.isCollapsed && isIn(selection.getRangeAt(0), x, y) ? selection.toString().trim() : '';
 }
+
+/** The same, or else the word at the point. */
+export const textAt = (page, x, y) => selectionAt(page, x, y) || wordAt(page, x, y);
