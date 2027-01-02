@@ -9,6 +9,7 @@ use crate::marks::{self, DAMMA, FATHA, SUKUN};
 use crate::morph::analyze::{dediac, Analysis};
 use crate::morph::format::{S_ASP, S_PER, S_POS, S_PRC0, S_PRC1, S_PRC2, S_PRC3, S_VOX};
 use crate::morph::{lemma_key, plain_alef, Morph};
+use crate::nisba;
 use crate::order::{self, grouped, letters, LexemeReading};
 use crate::order_tables::TABLES;
 use crate::text;
@@ -58,7 +59,8 @@ pub struct AnalyzedToken<'a> {
     /// Whether command forms were added to the analyses. It does not say that one of the readings is
     /// such a form, because the word's own analyses can have won.
     pub rescued: bool,
-    /// The readings before those of the same dictionary form are put together.
+    /// The readings before those of the same dictionary form are put together. For an adjective that
+    /// `nisba.rs` has found they are those of its noun.
     pub lexemes: Vec<LexemeReading<'a>>,
     pub readings: Vec<Reading>,
 }
@@ -102,7 +104,12 @@ pub(crate) fn analyze_in_text<'a>(
     let candidates = marks::apply(&form, candidates);
     let mut lexemes = order::rank(&form, candidates, &TABLES);
     expand_bismi(morph, &mut lexemes, following);
-    let readings = merged(&form, &lexemes);
+    let mut readings = merged(&form, &lexemes);
+    if readings.is_empty() {
+        if let Some(derived) = nisba::readings(morph, &form) {
+            (lexemes, readings) = derived;
+        }
+    }
     AnalyzedToken {
         token,
         form: Some(form),
@@ -274,7 +281,7 @@ fn is_command(analysis: &Analysis, front: &[char]) -> bool {
 /// Puts the lexemes together that would be shown as the same line twice, because they have one
 /// dictionary form, one word class and one root. They are senses of one word, or a verb with two
 /// vowels in the present tense. The order stays.
-fn merged<'a>(form: &str, lexemes: &[LexemeReading<'a>]) -> Vec<Reading> {
+pub(crate) fn merged<'a>(form: &str, lexemes: &[LexemeReading<'a>]) -> Vec<Reading> {
     let shown =
         |lexeme: &&LexemeReading<'a>| (plain_alef(lexeme.lemma), lexeme.pos, lexeme.rootinfo);
     grouped(lexemes.iter().collect(), shown)
@@ -322,7 +329,7 @@ fn reading(form: &str, lexemes: &[&LexemeReading]) -> Reading {
 }
 
 /// The parts of the word in the text: what is put in front, the word itself, a pronoun at the end.
-fn parts(form: &str, lexeme: &LexemeReading) -> Vec<String> {
+pub(crate) fn parts(form: &str, lexeme: &LexemeReading) -> Vec<String> {
     let mut parts: Vec<String> = lexeme
         .d3tok
         .split("+_")
@@ -823,7 +830,8 @@ mod tests {
         // An alef with a madda, too few letters, and no alef.
         for token in ["آكتبي", "اك", "كتبي"] {
             let word = analyze_token(&morph, token);
-            assert!(!word.rescued && word.readings.is_empty(), "{token}");
+            let is_command = word.readings.iter().any(|reading| reading.rescued);
+            assert!(!word.rescued && !is_command, "{token}");
         }
 
         // The vowel of the alef is not compared with the one of the `ت`.

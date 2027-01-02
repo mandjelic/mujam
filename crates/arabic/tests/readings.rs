@@ -66,6 +66,31 @@ fn the_plural_khawadim_keeps_its_affixes_and_looks_up_khadim() {
 }
 
 #[test]
+fn adjectives_that_the_database_lacks_are_made_of_their_nouns() {
+    let Some(morph) = real_morph() else { return };
+    for (word, lemma, base) in [
+        ("التكليفية", "تَكْلِيفِيّ", "تَكْلِيف"),
+        ("التَّكْلِيفِيَّةُ", "تَكْلِيفِيّ", "تَكْلِيف"),
+        ("للتكليفيين", "تَكْلِيفِيّ", "تَكْلِيف"),
+        ("التشاركية", "تَشارُكِيّ", "تَشارُك"),
+        ("الهوياتية", "هُوِيّاتِيّ", "هُوِيَّة"),
+    ] {
+        let readings = analyze_token(&morph, word).readings;
+        let first = readings.first().expect(word);
+        assert_eq!((&*first.lemma, &*first.pos), (lemma, "adj"), "{word}");
+        let noun = &readings.last().unwrap().lemma;
+        assert_eq!(*noun, db_mark_order(base), "{word}");
+    }
+    // The database has this one itself, and here the `ي` can be "my".
+    for (word, lemma) in [("الثقافية", "ثَقافِيّ"), ("تكليفي", "تَكْلِيف")]
+    {
+        let readings = analyze_token(&morph, word).readings;
+        assert_eq!(readings[0].lemma, lemma, "{word}");
+        assert!(!readings[0].label.contains("from"), "{word}");
+    }
+}
+
+#[test]
 fn the_expected_readings_come_first() {
     let Some(morph) = real_morph() else { return };
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/order");

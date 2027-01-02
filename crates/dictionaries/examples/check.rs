@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Scans a folder with dictionaries into a data folder that has `morph.idx`, and looks words up. Each
-//! word can name the reading by its place: `كتاب:1`.
+//! word can name the reading by its place: `كتاب:1`. Without one it is the reading that the window shows.
 //! `cargo run --release -p dictionaries --example check -- DATA FOLDER WORD…`
 
 use std::io::{self, Write};
@@ -36,10 +36,12 @@ fn check(data: &Path, folder: PathBuf, words: &[String]) -> Result<(), Box<dyn s
     let morph = Morph::open(&data.join(arabic::morph::FILE_NAME))?;
     let headwords = library.headwords();
     for word in words {
-        let (word, reading) = word.split_once(':').unwrap_or((word, "0"));
+        let (word, reading) = match word.split_once(':') {
+            Some((word, reading)) => (word, Some(reading.parse()?)),
+            None => (word.as_str(), None),
+        };
         let start = Instant::now();
         let word = Word::new(&morph, &headwords, word);
-        let reading: usize = reading.parse()?;
         for (at, reading) in word.analyzed.readings.iter().enumerate() {
             writeln!(
                 out,
@@ -47,7 +49,10 @@ fn check(data: &Path, folder: PathBuf, words: &[String]) -> Result<(), Box<dyn s
                 reading.lemma, reading.pos, reading.gloss
             )?;
         }
-        let entries = library.lookup(&word, reading, true);
+        let entries = match reading.or(word.chosen) {
+            Some(reading) => library.lookup(&word, reading, true),
+            None => library.search(word.target.as_deref().unwrap_or(word.analyzed.token)),
+        };
         writeln!(
             out,
             "{}: {} ms",
