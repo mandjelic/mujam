@@ -20,9 +20,9 @@ export function make(tag, attributes = {}, ...children) {
 
 /**
  * The letter of a key, as the keyboard types it: Ctrl+Z of a French keyboard is where others have W. A keyboard for another
- * script gives the letter that an English one has in that place.
+ * script gives the letter that an English one has in that place. Dvorak has its comma where others have W.
  */
-export const letterOf = ({ key, code }) => (/^[ -~]$/.test(key) ? key : code.replace('Key', '')).toLowerCase();
+export const letterOf = ({ key, code }) => (/^[a-z,]$/i.test(key) ? key : code.replace('Key', '')).toLowerCase();
 
 /** Shows a text in its element, or hides the element when there is none. */
 export function show(id, text) {

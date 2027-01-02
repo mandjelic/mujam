@@ -22,9 +22,9 @@ let lastPlace;
 let upToDate = new WeakSet();
 let sources = [];
 let openPage;
-/** Counts the lookups, so that a slow answer does not replace a newer one. */
+/** Counts how often the page is drawn, so that a slow answer does not replace a newer one. */
 let turn = 0;
-/** Opens once more the sentence that is being opened. It draws the page itself. Without one it is `null`. */
+/** Opens once more the sentence that is being opened. Without one it is `null`, and so it is as soon as the page is drawn. */
 let openAgain = null;
 /** Whether the word and the entries on the page are those of `view`. */
 let isDrawn = false;
@@ -130,32 +130,36 @@ function firstView(sentence) {
 /** Opens a text as the sentence. A single word is looked up at once. */
 export async function openSentence(text) {
   if (find('look-up').hidden) openPage('look-up');
-  const mine = ++turn;
-  openAgain = () => openSentence(text);
+  const isWanted = beginOpening(() => openSentence(text));
   closeSuggestions();
   show('problem', '');
   // It stays there when the lookup fails, so it can be tried again.
   field.value = text;
   try {
     const sentence = await readSentence(text);
-    if (mine !== turn) return;
-    if (!sentence.text) return;
+    if (!isWanted() || !sentence.text) return;
     field.value = sentence.text;
     setView(firstView(sentence));
     rememberInput(view.input);
     await draw();
     field.select();
   } catch (error) {
-    await showFailure(error, mine);
+    await showFailure(error, isWanted);
   } finally {
-    if (mine === turn) openAgain = null;
+    if (isWanted()) openAgain = null;
   }
 }
 
+/** Returns whether the reader still waits for this sentence. A lookup that is under way goes on until it is there. */
+function beginOpening(open) {
+  openAgain = open;
+  return () => openAgain === open;
+}
+
 /** Says why a sentence could not be opened, unless the reader has gone on since. */
-async function showFailure(error, mine) {
+async function showFailure(error, isWanted) {
   // Without the database the page says already what to do.
-  if (await showStart() && mine === turn) show('problem', asSentence(error));
+  if (await showStart() && isWanted()) show('problem', asSentence(error));
 }
 
 function go(change, isNewTab, from = view) {
@@ -171,11 +175,13 @@ function go(change, isNewTab, from = view) {
  */
 async function lookUp(text, isNewTab) {
   const mine = turn;
+  const opening = openAgain;
   const from = view;
   const belongs = from.place != null && from.text == null
     && await ask('belongs', { target: target(from), text }).catch(() => false);
   // A new tab takes nothing away from what the reader looks at by now.
-  if (mine !== turn && !isNewTab) return;
+  const hasGoneOn = mine !== turn || (openAgain && openAgain !== opening);
+  if (hasGoneOn && !isNewTab) return;
   await go(belongs ? { reading: from.reading, root: text } : { place: null, text }, isNewTab, from);
 }
 
@@ -218,18 +224,17 @@ async function pastView(input, word) {
 }
 
 async function openPast(input, word) {
-  const mine = ++turn;
-  openAgain = () => openPast(input, word);
+  const isWanted = beginOpening(() => openPast(input, word));
   try {
     const next = await pastView(input, word);
-    if (mine !== turn) return;
+    if (!isWanted()) return;
     setView(next);
     field.value = input;
     await draw();
   } catch (error) {
-    await showFailure(error, mine);
+    await showFailure(error, isWanted);
   } finally {
-    if (mine === turn) openAgain = null;
+    if (isWanted()) openAgain = null;
   }
 }
 
@@ -238,7 +243,7 @@ async function openPastBehind(input, word) {
   try {
     openBehind(await pastView(input, word));
   } catch (error) {
-    await showFailure(error, mine);
+    await showFailure(error, () => mine === turn);
   }
 }
 openPastWith((input, word, isNewTab) => {
