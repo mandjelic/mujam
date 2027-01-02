@@ -89,6 +89,7 @@ To see what real dictionaries give for a word, with a data folder that has `morp
    there.
 3. `readings.rs` groups analyses into dictionary forms, using `marks.rs` (typed vowel marks as evidence) and `order.rs`
    (which reading comes first).
+   For a word without any analysis `nisba.rs` tries an adjective in `ي` or `ية` and makes it of its noun.
 4. `roots.rs` restores the و, ي and hamza that the database masks in roots. `morph/rootinfo.rs` gives the order to try them
    in, and the user's own headwords decide which root exists.
 5. `resolve.rs` picks the dictionary form that some dictionary can answer.

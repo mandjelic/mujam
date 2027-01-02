@@ -8,6 +8,7 @@ pub mod forms;
 pub mod headwords;
 mod marks;
 pub mod morph;
+mod nisba;
 pub mod order;
 mod order_tables;
 pub mod readings;

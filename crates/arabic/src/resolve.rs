@@ -8,6 +8,7 @@ use std::ops::Range;
 
 use crate::headwords::Headwords;
 use crate::morph::Morph;
+use crate::nisba;
 use crate::readings::{analyze_token, AnalyzedToken};
 use crate::roots::{self, Root};
 use crate::text;
@@ -20,7 +21,7 @@ const PROCLITICS: [&str; 24] = [
 ];
 
 /// The pronouns that are written at the end of a word: `ه` "him, his", `ها` "her".
-const ENCLITICS: [&str; 12] = [
+pub(crate) const ENCLITICS: [&str; 12] = [
     "ه", "ها", "هم", "هن", "هما", "ك", "كم", "كن", "كما", "ي", "ني", "نا",
 ];
 
@@ -98,7 +99,8 @@ impl<'a> Word<'a> {
 }
 
 /// The headword to link to when no dictionary has a dictionary form or the root of a word: the word as
-/// it is spelled, else what is left of it without the short words that are written together with it.
+/// it is spelled, else what is left of it without the short words that are written together with it. Of a
+/// word such as `التحفيزية` also تحفيزي and تحفيز are tried.
 fn headword_in(token: &str, headwords: &Headwords) -> Option<String> {
     let key = text::lookup_key(token);
     if let Some(headword) = headwords.stored_key(&key) {
@@ -106,6 +108,16 @@ fn headword_in(token: &str, headwords: &Headwords) -> Option<String> {
     }
     let mut cuts = Vec::new();
     for proclitic in [""].into_iter().chain(PROCLITICS) {
+        let word = key.strip_prefix(proclitic).unwrap_or_default();
+        for (stem, _, _) in nisba::endings(word) {
+            let letters = stem.chars().count();
+            if letters >= nisba::SHORTEST {
+                let front = proclitic.chars().count();
+                cuts.push((Reverse(letters + 1), front, format!("{stem}ي")));
+                cuts.push((Reverse(letters), front, stem.to_string()));
+                cuts.push((Reverse(letters), front, format!("{stem}ة")));
+            }
+        }
         for enclitic in [""].into_iter().chain(ENCLITICS) {
             let rest = key.strip_prefix(proclitic);
             let Some(rest) = rest.and_then(|rest| rest.strip_suffix(enclitic)) else {
@@ -114,12 +126,16 @@ fn headword_in(token: &str, headwords: &Headwords) -> Option<String> {
             let letters = rest.chars().count();
             // One letter is no word. Without a cut it is the key itself, which no dictionary has.
             if letters >= 2 && rest != key {
-                cuts.push((Reverse(letters), proclitic.chars().count(), rest));
+                cuts.push((
+                    Reverse(letters),
+                    proclitic.chars().count(),
+                    rest.to_string(),
+                ));
             }
         }
     }
     // As little as possible is cut off, and rather at the end than in front.
     cuts.sort_unstable();
     let mut cuts = cuts.into_iter();
-    cuts.find_map(|(_, _, rest)| headwords.stored_key(rest).map(String::from))
+    cuts.find_map(|(_, _, rest)| headwords.stored_key(&rest).map(String::from))
 }
