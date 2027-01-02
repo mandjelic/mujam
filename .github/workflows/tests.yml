@@ -18,11 +18,16 @@ jobs:
         runner: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
+      # Keeps the compiled libraries, which take most of the time. Every pull request can use what main has saved.
+      # Another owner's action can change under a tag, so it has the number of a commit.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked --workspace --no-fail-fast
       - if: runner.os == 'Linux'
         run: cargo fmt --check && cargo clippy --locked --workspace --all-targets -- -D warnings

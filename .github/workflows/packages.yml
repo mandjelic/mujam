@@ -21,7 +21,7 @@ jobs:
     # The oldest system that has the window library. What is built here runs on every newer one.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install the window library
@@ -41,12 +41,12 @@ jobs:
           bash packaging/try.sh mujam window-deb.png
           chmod +x dist/*.AppImage
           APPIMAGE_EXTRACT_AND_RUN=1 bash packaging/try.sh "$(echo "$PWD"/dist/*.AppImage)" window-appimage.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: window-linux
           path: window-*.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-linux
           path: dist/*
@@ -57,10 +57,10 @@ jobs:
     runs-on: ubuntu-24.04
     container: archlinux:base-devel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package-linux
           path: dist
@@ -78,12 +78,12 @@ jobs:
           cp packaging/arch/*.pkg.tar.zst dist/
           cd dist
           for package in *; do sha256sum "$package" > "$package.sha256"; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: window-arch
           path: window-*.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-arch
           path: dist/*
@@ -93,7 +93,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.label.name == 'packages'
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --no-self-update; rustup default stable
@@ -107,12 +107,12 @@ jobs:
       - name: Install it and start it
         shell: pwsh
         run: ./packaging/try.ps1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: window-windows
           path: window-*.png
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: package-windows
           path: dist/*
@@ -125,14 +125,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: The tag has to name the version
         run: |
           grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
           grep -qx "pkgver=${GITHUB_REF_NAME#v}" packaging/arch/PKGBUILD
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: package-*
           merge-multiple: true
