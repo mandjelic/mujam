@@ -83,7 +83,7 @@
   .tools { @apply flex items-center gap-0.5; }
   .tools .line { @apply mx-1 h-4 w-px bg-rule; }
   .tool { @apply inline-flex size-7 items-center justify-center rounded-md; }
-  :is(.tool, .save) svg { @apply size-4 fill-none stroke-current; stroke-width: 1.5; }
+  :is(.tool, .save, .tab-close) svg { @apply size-4 fill-none stroke-current; stroke-width: 1.5; }
   /* These are drawn in 24 units. At 16 px their lines are as thick as those of the others. */
   :is(.tool .lucide, .save svg) { stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
   .tool:hover { @apply bg-hover; }
@@ -100,14 +100,35 @@
   .suggestions li:hover { @apply bg-hover; }
   .suggestions li[aria-selected="true"] { @apply bg-selected; }
 
+  /* The menu of a word */
+  .menu { @apply fixed z-3 rounded-md border border-border bg-surface p-1 text-xs whitespace-nowrap outline-none; box-shadow: 0 4px 12px rgb(0 0 0 / .16); }
+  .menu button { @apply block w-full rounded-sm px-2 text-start; line-height: 26px; }
+  .menu button:is(:hover, :focus) { @apply bg-selected outline-none; }
+
   /* ---- The pages and the side panel ---- */
 
   /* Everything that can be pressed or has a ground begins 6 px from the edge, and every text 12 px. With a column of
      1380 px the sentence box stands exactly over it in a window of 1920 px, also beside the side panel. */
   :root { --column: 1380px; --beside: 212px; --line: 43px; --side: clamp(140px, 26vw, 250px); }
   .body { @apply flex min-h-0 flex-1; }
-  .pages { @apply flex min-w-0 flex-1 flex-col overflow-y-auto; container: pages / size; scroll-padding-top: calc(var(--sentence, 0px) + --spacing(1)); }
+  .views { @apply flex min-w-0 flex-1 flex-col; }
+  .pages { @apply flex min-h-0 flex-1 flex-col overflow-y-auto; container: pages / size; scroll-padding-top: calc(var(--sentence, 0px) + --spacing(1)); }
   .page { @apply flex w-full flex-auto shrink-0 flex-col; }
+
+  /* The tabs belong to the page of the words. The one that is read has the ground of that page and no line under it. */
+  .tabs { @apply flex flex-none items-center border-b border-rule bg-chrome pr-1.5; }
+  .views:has(> .pages > #look-up[hidden]) .tabs { @apply hidden; }
+  .tab-list { @apply -mb-px flex min-w-0 overflow-x-auto; scrollbar-width: none; }
+  .tab { @apply flex h-7.5 max-w-50 min-w-20 flex-none items-center border-r border-b border-rule pr-1 text-muted; }
+  .tab:hover { @apply bg-hover; }
+  .tab.is-here { @apply border-b-surface bg-surface text-ink; }
+  .tab [role="tab"] { @apply h-full min-w-0 flex-1 truncate pr-1 pl-3 text-center font-list text-base; line-height: 28px; }
+  .tab-close { @apply inline-flex size-5 flex-none items-center justify-center rounded-sm; }
+  .tab-close:hover { @apply bg-selected; }
+  #tab-new { @apply ml-1 size-6 flex-none; }
+  @media (forced-colors: active) {
+    .tab.is-here [role="tab"] { text-decoration: underline 3px; }
+  }
 
   .side { @apply flex flex-none flex-col border-l border-rule bg-chrome; width: var(--side); }
   .side section { @apply flex min-h-0 flex-col; }

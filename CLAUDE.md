@@ -66,6 +66,11 @@ To see what real dictionaries give for a word, with a data folder that has `morp
   that font with a copy of each mark for each height, made with `packaging/font/level-marks.py` and checked with
   `check-marks.py`. Look at words with vowel marks in WebKitGTK before you change the font.
 - The history and the state of the side panel are in the `localStorage` of the web view.
+- The page shows one tab. `leave` and `enter` in `lookup.js` say what the others keep: the view, the way back, the text of the
+  field and the place on the page. The page is drawn again for a tab, as it is for Back. `tabs.js` has only the row.
+- An element that is a word gets `wordEvents` of `menu.js`, so that the middle button and the menu open it in a new tab.
+  In the frames `entries.js` does the same. Both keep the default of `mousedown` and of `mouseup` away from the middle
+  button: after the first, Windows begins to scroll, and after the second, WebKitGTK pastes into the field with the focus.
 - Texts from outside go into the page with `textContent` or `make` of `backend.js`, never as HTML.
 - One window runs at a time. A second start hands its sentence over. mpv stops the programs it has started when it ends, so
   its profile uses `--detach`.

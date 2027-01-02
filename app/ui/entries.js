@@ -2,6 +2,8 @@
 
 import { find, make } from './backend.js';
 import { fitToDark } from './colours.js';
+import { closeMenu, keepPasteAway, openMenu, wordEvents } from './menu.js';
+import { textAt } from './words.js';
 
 /** The content policy of a frame. The page has one as well, and both apply. No script of a dictionary runs. */
 const POLICY = "script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'";
@@ -33,10 +35,10 @@ const styled = page => Promise.all(Array.from(page.querySelectorAll('link[rel~="
     link.addEventListener('error', done, { once: true });
   })));
 
-/** A double click selects a word, and this looks it up. */
-function lookUpSelected(page, on) {
+/** A double click selects a word, and this looks it up. With Ctrl it opens in a new tab, as with a link. */
+function lookUpSelected(page, event, on) {
   const text = page.getSelection().toString().trim();
-  if (text) on.lookUp(text);
+  if (text) on.lookUp(text, event.ctrlKey);
 }
 
 /**
@@ -60,8 +62,8 @@ function hideHeadword(article, headword) {
 
 /**
  * Shows an entry in a frame.
- * `on.lookUp(text)` is called for a link or a double click, `on.problem(error)` when a sound fails, and
- * `on.key(event)` for every key that is pressed in the frame.
+ * `on.lookUp(text, isNewTab)` is called for a link, a double click, a middle click on a word and the menu of a word,
+ * `on.problem(error)` when a sound fails, and `on.key(event)` for every key that is pressed in the frame.
  */
 function frameOf(entry, title, style, on) {
   const frame = make('iframe', { title, sandbox: 'allow-same-origin allow-scripts' });
@@ -77,25 +79,46 @@ function frameOf(entry, title, style, on) {
     const fit = () => { frame.style.height = `${Math.ceil(inside.body.getBoundingClientRect().height)}px`; };
     new ResizeObserver(fit).observe(inside.body);
     fit();
+    const addressAt = event => event.target.closest?.('a[href], area[href]')?.getAttribute('href');
+    const wordOf = address => address.startsWith(LOOK_UP) ? decodeURIComponent(address.slice(LOOK_UP.length)) : '';
+    /** The word of a link, or else the text under the mouse. A link that leads to something else has none. */
+    const wordUnder = event => {
+      const address = addressAt(event);
+      return address == null ? textAt(inside, event.clientX, event.clientY) : wordOf(address);
+    };
     const follow = event => {
-      const link = event.target.closest?.('a[href], area[href]');
-      if (!link) return;
-      const address = link.getAttribute('href');
+      const address = addressAt(event);
+      if (address == null) return;
+      event.preventDefault();
       // A link to a place in the same entry needs the scroll bar of the page.
       if (address.startsWith('#')) {
-        event.preventDefault();
         const name = decodeURIComponent(address.slice(1));
         (inside.getElementById(name) || inside.getElementsByName(name)[0])?.scrollIntoView();
-        return;
-      }
-      event.preventDefault();
-      if (event.type === 'auxclick' && event.button !== 1) return;
-      if (address.startsWith(LOOK_UP)) on.lookUp(decodeURIComponent(address.slice(LOOK_UP.length)));
+      } else if (wordOf(address)) on.lookUp(wordOf(address), event.ctrlKey);
       else if (isSound(address)) play(address).catch(on.problem);
     };
     inside.addEventListener('click', follow);
-    inside.addEventListener('auxclick', follow);
-    inside.addEventListener('dblclick', () => lookUpSelected(inside, on));
+    inside.addEventListener('auxclick', event => {
+      if (event.button !== 1) return;
+      const word = wordUnder(event);
+      if (!word) return follow(event);
+      event.preventDefault();
+      on.lookUp(word, true);
+    });
+    inside.addEventListener('mousedown', event => {
+      closeMenu();
+      // On Windows the page would begin to scroll with the mouse, and there would be no click. Beside the words it still does.
+      if (event.button === 1 && wordUnder(event)) event.preventDefault();
+    });
+    inside.addEventListener('mouseup', keepPasteAway);
+    inside.addEventListener('contextmenu', event => {
+      const word = wordUnder(event);
+      if (!word) return;
+      event.preventDefault();
+      const { left, top } = frame.getBoundingClientRect();
+      openMenu(word, isNewTab => on.lookUp(word, isNewTab), left + event.clientX, top + event.clientY);
+    });
+    inside.addEventListener('dblclick', event => lookUpSelected(inside, event, on));
     inside.addEventListener('keydown', on.key);
   }, { once: true });
   return frame;
@@ -123,16 +146,20 @@ function selectedOf(words) {
 
 const all = selector => Array.from(document.querySelectorAll(selector));
 
+/** The dictionaries whose "Other meanings" are open. */
+export const openedMore = () => all('#entries details[open]').map(details => details.dataset.dictionary);
+
 /** What the reader has selected in any entry. */
 export const selectedText = () => selectedIn(all('#entries iframe')) || selectedOf(all('#entries .entry-word'));
 
 /**
  * Makes the sections of all dictionaries. `names` leads from an id to a name, and `style` is for the
- * entries of dictionaries that have no stylesheet. Each entry has a button that calls `on.save` with what a
+ * entries of dictionaries that have no stylesheet. `opened` has the dictionaries whose "Other meanings" are open from the
+ * start. Each entry has a button that calls `on.save` with what a
  * card needs of it: its text, what is selected in it, and a recording.
  * Returns the same for all of them but those under "Other meanings", and whether each is about the word itself.
  */
-export function showEntries(parent, entries, { names, style }, on) {
+export function showEntries(parent, entries, { names, style, opened = [] }, on) {
   const groups = Map.groupBy
     ? Map.groupBy(entries, entry => entry.dictionary)
     : entries.reduce((all, e) => all.set(e.dictionary, [...(all.get(e.dictionary) || []), e]), new Map());
@@ -164,7 +191,13 @@ export function showEntries(parent, entries, { names, style }, on) {
         onclick: () => on.save(source),
       }, find('save-icon').content.cloneNode(true));
       // The frame hides the same word above the text (entry.css), so that the text begins at once.
-      const word = make('bdi', { class: 'entry-word', ondblclick: () => lookUpSelected(document, on) }, entry.headword);
+      const word = make('bdi', {
+        class: 'entry-word',
+        ...wordEvents(entry.headword, isNewTab => on.lookUp(entry.headword, isNewTab)),
+        // It is a text that can be selected.
+        onclick: null,
+        ondblclick: event => lookUpSelected(document, event, on),
+      }, entry.headword);
       const element = make('div', { class: 'entry' }, make('header', {}, ...title, word, save));
       const open = () => {
         frame = frameOf(entry, name, style, on);
@@ -181,8 +214,12 @@ export function showEntries(parent, entries, { names, style }, on) {
     const section = make('section', { class: 'dictionary', 'aria-label': name }, ...parts.map(one => one.element));
     if (others.length) {
       const more = others.map(entry => part(entry));
-      const details = make('details', {}, make('summary', { class: 'caption' }, 'Other meanings'), ...more.map(one => one.element));
-      details.addEventListener('toggle', () => { for (const one of more) one.open(); }, { once: true });
+      const isOpen = opened.includes(id);
+      const details = make('details', { open: isOpen, 'data-dictionary': id },
+        make('summary', { class: 'caption' }, 'Other meanings'), ...more.map(one => one.element));
+      const openAll = () => { for (const one of more) one.open(); };
+      if (isOpen) openAll();
+      else details.addEventListener('toggle', openAll, { once: true });
       section.append(details);
     }
     return section;

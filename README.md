@@ -32,6 +32,8 @@ have, and shows their entries. When a word can be read in more than one way, you
 
 - **Your dictionaries:** it reads StarDict, DSL and MDX files. You choose which ones are used, and in which order.
 - **Free dictionaries:** no files of your own yet? Download some in the program, for beginners or for classical Arabic.
+- **Tabs:** click a word with the scroll wheel, or right-click it and choose **Open word in new tab**. What you are reading
+  stays open.
 - **History:** your sentences and the words that you clicked in them stay in the side panel.
 - **Offline:** after the downloads that you ask for, it needs no internet.
 - **Light and dark:** it follows your system, or your choice under Settings.
@@ -71,6 +73,8 @@ The free sets and the add-on for videos are downloaded with the program curl, wh
 | <kbd>Ctrl</kbd> + <kbd>L</kbd> | Go to the field for the sentence |
 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save the word to Anki |
 | <kbd>Alt</kbd> + <kbd>←</kbd> or <kbd>→</kbd> | Go back or forward |
+| <kbd>Ctrl</kbd> + <kbd>T</kbd> or <kbd>W</kbd> | Open or close a tab |
+| <kbd>Ctrl</kbd> + <kbd>Tab</kbd> | Go to the next tab |
 
 ## Anki
 
