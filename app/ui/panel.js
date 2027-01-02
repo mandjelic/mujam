@@ -2,6 +2,7 @@
 // whether the panel is open, until the next start.
 
 import { find, make } from './backend.js';
+import { wordEvents } from './menu.js';
 
 const HISTORY = 'sentences';
 const IS_OPEN = 'side-open';
@@ -39,7 +40,8 @@ function showCurrent() {
   find('history-list').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }
 
-function draw() {
+/** Draws the history. What is on the page stays marked. */
+export function drawPast() {
   find('history-empty').hidden = past.length > 0;
   find('history-empty').textContent = cleared.length ? 'The history is cleared.' : 'Sentences and words you look up appear here.';
   find('history-clear').hidden = !past.length && !cleared.length;
@@ -50,7 +52,7 @@ function draw() {
     dir: 'auto',
     title: word ? null : input,
     'aria-current': isCurrent && 'true',
-    onclick: () => open(input, word),
+    ...wordEvents(word ? word.label : input, isNewTab => open(input, word, isNewTab)),
   }, word ? word.label : input));
   find('history-list').replaceChildren(...past.flatMap(({ input, words }) => {
     const isHere = input === current.input;
@@ -80,10 +82,10 @@ export function rememberWord(input, word) {
 /** Marks what is on the page: a word, or only its sentence. */
 export function markPast(input, label) {
   current = { input, label };
-  draw();
+  drawPast();
 }
 
-/** `open(input, word)` is called with what the reader clicks. `word` is missing for a sentence. */
+/** `open(input, word, isNewTab)` is called with what the reader clicks. `word` is missing for a sentence. */
 export function openPastWith(handle) { open = handle; }
 
 /** Lists dictionaries, each with its name and the element to which a click leads. */
@@ -115,7 +117,7 @@ find('side-toggle').addEventListener('click', () => {
 find('history-clear').addEventListener('click', () => {
   [past, cleared] = cleared.length ? [cleared, []] : [[], past];
   keep(HISTORY, past);
-  draw();
+  drawPast();
 });
 setOpen(kept(IS_OPEN) === true);
-draw();
+drawPast();
